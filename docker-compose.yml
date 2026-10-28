@@ -13,7 +13,7 @@ services:
     ports:
       # Exposto apenas para dev local (migrate/studio fora do container).
       # Na VPS pode remover esta linha.
-      - "5433:5432"
+      - "5434:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data

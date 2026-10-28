@@ -27,7 +27,7 @@ COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/prisma/ apps/api/prisma/
 COPY apps/api/prisma.config.ts apps/api/prisma.config.ts
 COPY apps/api/docker/entrypoint.sh apps/api/entrypoint.sh
-RUN chmod +x apps/api/entrypoint.sh
+RUN sed -i 's/\r$//' apps/api/entrypoint.sh && chmod +x apps/api/entrypoint.sh
 
 WORKDIR /app/apps/api
 EXPOSE 3000
