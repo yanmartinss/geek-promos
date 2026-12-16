@@ -2,6 +2,7 @@ import type { Browser, ElementHandle } from "playwright";
 import { chromium } from "playwright-extra";
 
 import { config } from "../../config.js";
+import { applyTags } from "../affiliate/tags.js";
 import {
   BLOCK_PAGE_MARKERS,
   attrOf,
@@ -189,6 +190,9 @@ async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch):
 
   if (discountPercent < config.offer.minDiscountPercent) return null;
 
+  const tagged = applyTags(productUrl, config.affiliate);
+  if (!tagged) return null;
+
   const paymentMethod = normalizePaymentMethod(paymentMethodText);
   const cardText = (await card.textContent().catch(() => null)) ?? "";
 
@@ -200,19 +204,12 @@ async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch):
     promotionalPrice,
     discountPercent,
     imageUrl,
-    affiliateUrl: wrapAffiliateLink(productUrl),
+    affiliateUrl: tagged.url,
     ...(paymentMethod ? { paymentMethod } : {}),
     isInternational: looksInternational(cardText),
     source: SOURCE,
     nicheSlugs: [search.nicheSlug],
   };
-}
-
-function wrapAffiliateLink(url: string): string {
-  const wrapped = new URL(url);
-  wrapped.searchParams.set("matt_word", config.mercadoLivreApi.mattWord);
-  wrapped.searchParams.set("matt_tool", config.mercadoLivreApi.mattTool);
-  return wrapped.toString();
 }
 
 export function extractExternalId(url: string): string | null {

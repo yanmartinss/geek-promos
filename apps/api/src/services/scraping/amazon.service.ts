@@ -2,6 +2,7 @@ import type { Browser, ElementHandle } from "playwright";
 import { chromium } from "playwright-extra";
 
 import { config } from "../../config.js";
+import { applyTags } from "../affiliate/tags.js";
 import {
   BLOCK_PAGE_MARKERS,
   attrOf,
@@ -185,6 +186,9 @@ async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch):
 
   if (discountPercent < config.offer.minDiscountPercent) return null;
 
+  const affiliateUrl = externalId.startsWith("HASH-") ? wrapAffiliateLinkFallback(productUrl) : wrapAffiliateLink(externalId);
+  if (!affiliateUrl) return null;
+
   const cardText = (await card.textContent().catch(() => null)) ?? "";
 
   return {
@@ -195,7 +199,7 @@ async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch):
     promotionalPrice,
     discountPercent,
     imageUrl,
-    affiliateUrl: externalId.startsWith("HASH-") ? wrapAffiliateLinkFallback(productUrl) : wrapAffiliateLink(externalId),
+    affiliateUrl,
     isInternational: looksInternational(cardText),
     source: SOURCE,
     nicheSlugs: [search.nicheSlug],
@@ -203,23 +207,13 @@ async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch):
 }
 
 /** Constrói o link canônico do produto a partir do ASIN — mais curto e sem os parâmetros de rastreamento da busca. */
-export function wrapAffiliateLink(asin: string): string {
-  if (!config.amazon) {
-    throw new Error("Amazon scraping chamado sem AMAZON_ASSOCIATE_TAG configurado");
-  }
-
-  return `https://www.amazon.com.br/dp/${asin}?tag=${config.amazon.associateTag}`;
+export function wrapAffiliateLink(asin: string): string | null {
+  return applyTags(`https://www.amazon.com.br/dp/${asin}`, config.affiliate)?.url ?? null;
 }
 
 /** Usado quando não foi possível extrair um ASIN (ex.: link de redirecionamento sem padrão reconhecível). */
-function wrapAffiliateLinkFallback(url: string): string {
-  if (!config.amazon) {
-    throw new Error("Amazon scraping chamado sem AMAZON_ASSOCIATE_TAG configurado");
-  }
-
-  const wrapped = new URL(url);
-  wrapped.searchParams.set("tag", config.amazon.associateTag);
-  return wrapped.toString();
+function wrapAffiliateLinkFallback(url: string): string | null {
+  return applyTags(url, config.affiliate)?.url ?? null;
 }
 
 export function extractExternalId(url: string): string | null {

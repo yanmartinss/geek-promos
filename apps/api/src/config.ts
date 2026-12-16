@@ -1,6 +1,9 @@
 import "./load-env.js";
 import { z } from "zod";
 
+/** Variável vazia no .env (`FOO=`) conta como não configurada. */
+const optionalString = z.preprocess((value) => (value === "" ? undefined : value), z.string().optional());
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   TELEGRAM_BOT_TOKEN: z.string().min(1),
@@ -45,6 +48,10 @@ const envSchema = z.object({
   MATT_TOOL: z.string().min(1),
   MATT_WORD: z.string().min(1),
   AMAZON_ASSOCIATE_TAG: z.string().optional(),
+  SHOPEE_AFFILIATE_ID: optionalString,
+  SHOPEE_API_APP_ID: optionalString,
+  SHOPEE_API_SECRET: optionalString,
+  ALIEXPRESS_AFF_SHORT_KEY: optionalString,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -96,10 +103,19 @@ export const config = {
     clientSecret: env.ML_CLIENT_SECRET,
     redirectUri: env.ML_REDIRECT_URI,
     siteId: env.ML_SITE_ID,
-    mattTool: env.MATT_TOOL,
-    mattWord: env.MATT_WORD,
   },
   amazon,
+  /** Suas contas de afiliado — única fonte das tags aplicadas nos links (services/affiliate). */
+  affiliate: {
+    amazonTag: amazon?.associateTag ?? null,
+    mercadoLivre: { word: env.MATT_WORD, tool: env.MATT_TOOL },
+    shopeeId: env.SHOPEE_AFFILIATE_ID ?? null,
+    shopeeApi:
+      env.SHOPEE_API_APP_ID && env.SHOPEE_API_SECRET
+        ? { appId: env.SHOPEE_API_APP_ID, secret: env.SHOPEE_API_SECRET }
+        : null,
+    aliexpressKey: env.ALIEXPRESS_AFF_SHORT_KEY ?? null,
+  },
 };
 
 function resolveEvolutionConfig() {

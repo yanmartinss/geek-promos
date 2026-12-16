@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../config.js", () => ({
   config: {
     amazon: { associateTag: "test-tag-20" },
+    affiliate: { amazonTag: "test-tag-20", mercadoLivre: null, shopeeId: null, shopeeApi: null, aliexpressKey: null },
     scraper: {
       keywords: [],
       titleKeywordFilter: /livro|hq|funko|action figure|pokemon|magic|jogo de tabuleiro/i,

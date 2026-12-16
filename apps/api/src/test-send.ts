@@ -1,4 +1,6 @@
+import { config } from "./config.js";
 import { prisma } from "./lib/prisma.js";
+import { applyTags } from "./services/affiliate/tags.js";
 import { dispatchOffer } from "./services/offer-dispatcher.js";
 
 /** `pnpm test-send [--niche <slug>]` — sem --niche, usa todos os nichos ativos (envia para todos os canais deles). */
@@ -19,6 +21,8 @@ async function main(): Promise<void> {
   }
 
   const externalId = `TEST-${Date.now()}`;
+  const affiliateUrl = applyTags("https://www.mercadolivre.com.br/teste-promo/p/MLB0000000001", config.affiliate)?.url;
+  if (!affiliateUrl) throw new Error("MATT_WORD/MATT_TOOL não configurados");
 
   const product = await prisma.product.create({
     data: {
@@ -29,7 +33,7 @@ async function main(): Promise<void> {
       promotionalPrice: 299.9,
       discountPercent: 40,
       imageUrl: "https://picsum.photos/seed/geek-promo/800/600",
-      affiliateUrl: "https://mercadolivre.com.br/teste-promo",
+      affiliateUrl,
       coupon: "HOJEVALEAPENA",
       paymentMethod: "no PIX",
       source: "test-send",

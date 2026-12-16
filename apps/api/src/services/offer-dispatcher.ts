@@ -1,6 +1,7 @@
 import type { Channel, Niche, Product } from "../../generated/prisma/client.js";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
+import { hasOwnTag } from "./affiliate/tags.js";
 import { notifierForChannel } from "./notifiers/index.js";
 import { countSentInLastDay, isOfferAlreadySent, recordSentOffer } from "./offers/offer-repository.js";
 import { rejectReason } from "./routing/channel-filter.js";
@@ -22,6 +23,12 @@ async function channelsForNiches(nicheIds: string[]): Promise<Channel[]> {
  * Devolve quantos envios foram feitos, pra quem chama decidir se espera antes da próxima oferta.
  */
 export async function dispatchOffer(product: ProductWithNiches): Promise<number> {
+  // Última trava: link sem a SUA tag de afiliado nunca é enviado, venha de onde vier.
+  if (!hasOwnTag(product.affiliateUrl, config.affiliate)) {
+    console.warn(`🚫 Link sem a sua tag de afiliado, não enviado: ${product.title} (${product.affiliateUrl.slice(0, 80)})`);
+    return 0;
+  }
+
   const channels = await channelsForNiches(product.niches.map((niche) => niche.id));
 
   if (channels.length === 0) {

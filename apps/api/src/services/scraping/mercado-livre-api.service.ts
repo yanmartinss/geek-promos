@@ -1,4 +1,5 @@
 import { config } from "../../config.js";
+import { applyTags } from "../affiliate/tags.js";
 import type { Store } from "../../../generated/prisma/client.js";
 import { getAccessToken, refreshAccessToken } from "../ml-auth/token-store.js";
 import {
@@ -77,6 +78,9 @@ async function toScrapedOffer(item: MlSearchItem, search: KeywordSearch): Promis
   const discountPercent = computeDiscountPercent(item.original_price, item.price);
   if (discountPercent < config.offer.minDiscountPercent) return null;
 
+  const tagged = applyTags(item.permalink, config.affiliate);
+  if (!tagged) return null;
+
   return {
     externalId: item.id,
     store: "MERCADO_LIVRE" as Store,
@@ -85,15 +89,8 @@ async function toScrapedOffer(item: MlSearchItem, search: KeywordSearch): Promis
     promotionalPrice: item.price,
     discountPercent,
     imageUrl: item.thumbnail ?? null,
-    affiliateUrl: wrapAffiliateLink(item.permalink),
+    affiliateUrl: tagged.url,
     source: "ml-api",
     nicheSlugs: [search.nicheSlug],
   };
-}
-
-function wrapAffiliateLink(permalink: string): string {
-  const url = new URL(permalink);
-  url.searchParams.set("matt_word", config.mercadoLivreApi.mattWord);
-  url.searchParams.set("matt_tool", config.mercadoLivreApi.mattTool);
-  return url.toString();
 }
