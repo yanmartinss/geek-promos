@@ -5,6 +5,7 @@
 import type { Platform, SourceType } from "../../generated/prisma/client.js";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
+import { CATCH_ALL_FILTER, CATCH_ALL_SLUG, NICHE_CATALOG, wordsToTitleFilter } from "../services/niches/catalog.js";
 
 interface NicheSeed {
   slug: string;
@@ -22,29 +23,25 @@ const NICHES: NicheSeed[] = [
     titleFilter: config.seedDefaults.titleFilter,
     active: true,
   },
-  // Exemplos de outros "bots" — criados desativados. Para ligar: crie um canal ligado ao nicho e
-  // marque active = true (ex.: UPDATE niches SET active = true WHERE slug = 'tech').
+  // "Ofertas do dia": casa com qualquer título, de qualquer fonte.
   {
-    slug: "tech",
-    name: "Tecnologia",
-    keywords: ["ssd nvme", "monitor gamer", "fone bluetooth", "smartwatch", "teclado mecanico", "mouse gamer", "roteador wifi 6"],
-    titleFilter: "ssd|monitor|fone|headphone|smartwatch|teclado|mouse|roteador|headset|notebook",
-    active: false,
+    slug: CATCH_ALL_SLUG,
+    name: "Geral (todas as ofertas)",
+    keywords: [],
+    titleFilter: CATCH_ALL_FILTER,
+    active: true,
   },
-  {
-    slug: "games",
-    name: "Games",
-    keywords: ["jogo ps5", "jogo nintendo switch", "controle ps5", "controle xbox", "headset gamer", "cadeira gamer"],
-    titleFilter: "ps5|playstation|xbox|nintendo|switch|controle|gamer|jogo",
-    active: false,
-  },
-  {
-    slug: "casa",
-    name: "Casa & Cozinha",
-    keywords: ["air fryer", "aspirador robo", "cafeteira", "panela eletrica", "jogo de panelas"],
-    titleFilter: "air ?fryer|aspirador|cafeteira|panela|liquidificador|fritadeira",
-    active: false,
-  },
+  // Catálogo de nichos: ativos, mas sem canal só guardam as ofertas (histórico de preço) e as
+  // páginas deles no Promobit ficam paradas. Para "ligar" um nicho, crie o canal:
+  // pnpm channels add --platform TELEGRAM --target <chat_id> --niche pet --bot-token <token>
+  // Sem palavras-chave: a busca no ML/Amazon fica só no geek (o ML bloqueia buscas demais).
+  ...NICHE_CATALOG.map((niche) => ({
+    slug: niche.slug,
+    name: niche.name,
+    keywords: [],
+    titleFilter: wordsToTitleFilter(niche.words),
+    active: true,
+  })),
 ];
 
 interface SourceSeed {
@@ -66,10 +63,16 @@ const SOURCES: SourceSeed[] = [
   { name: "Promobit · Livros e eReaders", type: "PROMOBIT", url: promobit("livros-ebooks-e-ereaders"), nicheSlug: "geek" },
   { name: "Promobit · Brinquedos e Hobbies", type: "PROMOBIT", url: promobit("brinquedos-e-hobbies"), nicheSlug: null },
   { name: "Pechinchou · Ofertas do Dia", type: "PECHINCHOU", url: "https://www.pechinchou.com.br/", nicheSlug: null },
-  { name: "Promobit · Games", type: "PROMOBIT", url: promobit("games"), nicheSlug: "games" },
-  { name: "Promobit · Informática", type: "PROMOBIT", url: promobit("informatica"), nicheSlug: "tech" },
   { name: "Telegram · Ofertas de Computador", type: "TELEGRAM", url: "promobit", nicheSlug: "tech" },
-  { name: "Promobit · Eletroportáteis", type: "PROMOBIT", url: promobit("eletroportateis"), nicheSlug: "casa" },
+  // Páginas do Promobit de cada nicho do catálogo (só rodam quando o nicho tem canal)
+  ...NICHE_CATALOG.flatMap((niche) =>
+    niche.promobit.map((page) => ({
+      name: `Promobit · ${page.name}`,
+      type: "PROMOBIT" as const,
+      url: promobit(page.slug),
+      nicheSlug: niche.slug,
+    })),
+  ),
 ];
 
 async function seedSources(): Promise<void> {

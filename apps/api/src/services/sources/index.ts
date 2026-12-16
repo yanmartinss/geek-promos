@@ -2,10 +2,11 @@ import type { Niche } from "../../../generated/prisma/client.js";
 import { config } from "../../config.js";
 import { prisma } from "../../lib/prisma.js";
 import { toAffiliateLink } from "../affiliate/index.js";
-import { classifyNiches } from "../niches/niche-repository.js";
+import { withTitleNiches } from "../niches/niche-repository.js";
 import type { ScrapedOffer } from "../scraping/shared.js";
 import { collectSource, findProductImage, SourceError } from "./collectors.js";
 import { normalizeOffer } from "./normalize-offer.js";
+import { pickSourcesForRound } from "./schedule.js";
 
 /** Item já processado (aceito ou descartado) não é reprocessado por 12h — cada um pode custar vários acessos. */
 const SEEN_TTL_MS = 12 * 60 * 60 * 1000;
@@ -29,7 +30,7 @@ function summarizeReasons(reasons: string[]): string {
   const counts = new Map<string, number>();
   for (const reason of reasons) {
     // "Desconto 12% (mínimo 20%)" e "Desconto 5% (...)" contam juntos
-    const key = reason.replace(/\d+%/g, "N%").replace(/\(.*\)$/, "").trim();
+    const key = /^Desconto \d/.test(reason) ? "Desconto abaixo do mínimo" : reason.replace(/\(.*\)$/, "").trim();
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return [...counts.entries()]
@@ -43,11 +44,17 @@ function summarizeReasons(reasons: string[]): string {
  * afiliado e devolve só as que saem com a SUA tag, já com os nichos. Uma fonte com erro não para as outras.
  */
 export async function collectFromSources(activeNiches: Niche[]): Promise<ScrapedOffer[]> {
-  const sources = await prisma.source.findMany({
-    where: { active: true, OR: [{ nicheId: null }, { niche: { active: true } }] },
+  // Fonte de um nicho só roda se o nicho tem canal ativo — página de nicho sem canal só gastaria
+  // o limite de acessos do Promobit. Fontes sem nicho alimentam todos pelo título e rodam sempre.
+  const candidates = await prisma.source.findMany({
+    where: {
+      active: true,
+      OR: [{ nicheId: null }, { niche: { active: true, channels: { some: { active: true } } } }],
+    },
     include: { niche: true },
     orderBy: { createdAt: "asc" },
   });
+  const sources = pickSourcesForRound(candidates, new Date());
 
   const offers: ScrapedOffer[] = [];
   const minDiscountPercent = config.offer.minDiscountPercent;
@@ -67,7 +74,7 @@ export async function collectFromSources(activeNiches: Niche[]): Promise<Scraped
           continue;
         }
 
-        const nicheSlugs = source.niche ? [source.niche.slug] : classifyNiches(normalized.offer.title, activeNiches);
+        const nicheSlugs = withTitleNiches(source.niche ? [source.niche.slug] : [], normalized.offer.title, activeNiches);
         if (nicheSlugs.length === 0) {
           rejected.push("Fora de todos os nichos");
           continue;

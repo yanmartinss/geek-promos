@@ -1,6 +1,7 @@
 import type { Niche } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import type { KeywordSearch } from "../scraping/shared.js";
+import { compileTitleFilter, stripAccents, type KeywordSearch } from "../scraping/shared.js";
+import { CATCH_ALL_SLUG } from "./catalog.js";
 
 export async function loadActiveNiches(): Promise<Niche[]> {
   return prisma.niche.findMany({ where: { active: true }, orderBy: { createdAt: "asc" } });
@@ -19,7 +20,7 @@ export function buildKeywordSearches(niches: NicheSearchInput[]): KeywordSearch[
     let titleFilter: RegExp | null = null;
     if (niche.titleFilter) {
       try {
-        titleFilter = new RegExp(niche.titleFilter, "i");
+        titleFilter = compileTitleFilter(niche.titleFilter);
       } catch (error) {
         console.warn(`⚠️  Nicho "${niche.slug}" com titleFilter inválido, ignorando o nicho:`, error);
         continue;
@@ -36,20 +37,33 @@ export function buildKeywordSearches(niches: NicheSearchInput[]): KeywordSearch[
 }
 
 /**
- * Nichos cujo titleFilter casa com o título — para ofertas de fontes sem nicho fixo.
- * Nicho sem titleFilter não entra: senão receberia toda oferta de toda fonte.
+ * Nichos cujo titleFilter casa com o título (sem acento). Toda oferta passa por aqui, além do nicho
+ * da fonte/busca que a achou — assim o nicho "geral" (filtro ".") recebe tudo. Nicho sem
+ * titleFilter não entra: senão receberia toda oferta de toda fonte.
  */
 export function classifyNiches(title: string, niches: Pick<Niche, "slug" | "titleFilter">[]): string[] {
+  const plainTitle = stripAccents(title);
   return niches
     .filter((niche) => {
       if (!niche.titleFilter) return false;
       try {
-        return new RegExp(niche.titleFilter, "i").test(title);
+        return compileTitleFilter(niche.titleFilter).test(plainTitle);
       } catch {
         return false;
       }
     })
     .map((niche) => niche.slug);
+}
+
+/**
+ * Nichos da oferta. Achada por um nicho (busca do geek, página "Livros" do Promobit): fica nele,
+ * mais o "geral" se ativo — reclassificar pelo título erraria ("Jogos Vorazes" não é games).
+ * Achada por fonte sem nicho (Pechinchou): classificada pelo título em todos os nichos ativos.
+ */
+export function withTitleNiches(foundBy: string[], title: string, niches: Pick<Niche, "slug" | "titleFilter">[]): string[] {
+  if (foundBy.length === 0) return classifyNiches(title, niches);
+  const catchAll = niches.some((niche) => niche.slug === CATCH_ALL_SLUG) ? [CATCH_ALL_SLUG] : [];
+  return [...new Set([...foundBy, ...catchAll])];
 }
 
 /** Carrega os nichos ativos e já devolve as buscas — usado pelo job e pelos scripts manuais. */

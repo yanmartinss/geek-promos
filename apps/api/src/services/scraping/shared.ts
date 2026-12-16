@@ -33,8 +33,18 @@ export interface KeywordSearch {
   titleFilter: RegExp | null;
 }
 
+/** "Fogão Elétrico" → "Fogao Eletrico": títulos e filtros são comparados sem acento. */
+export function stripAccents(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Compila um titleFilter (sem acento, sem diferenciar maiúsculas). Lança se a regex for inválida. */
+export function compileTitleFilter(pattern: string): RegExp {
+  return new RegExp(stripAccents(pattern), "i");
+}
+
 export function matchesTitleFilter(search: KeywordSearch, title: string): boolean {
-  return search.titleFilter === null || search.titleFilter.test(title);
+  return search.titleFilter === null || search.titleFilter.test(stripAccents(title));
 }
 
 /** Rotated per page so requests don't share one fixed fingerprint. */

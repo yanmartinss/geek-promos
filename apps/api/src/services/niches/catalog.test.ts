@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import { classifyNiches, withTitleNiches } from "./niche-repository.js";
+import { CATCH_ALL_FILTER, CATCH_ALL_SLUG, NICHE_CATALOG, wordsToTitleFilter } from "./catalog.js";
+
+const catalog = [
+  ...NICHE_CATALOG.map((niche) => ({ slug: niche.slug, titleFilter: wordsToTitleFilter(niche.words) })),
+];
+
+describe("wordsToTitleFilter", () => {
+  const filter = (words: string[], title: string) => classifyNiches(title, [{ slug: "x", titleFilter: wordsToTitleFilter(words) }]).length > 0;
+
+  it("matches word starts, so plurals and variants pass", () => {
+    expect(filter(["game"], "Headset Gamer HyperX")).toBe(true);
+    expect(filter(["game"], "Megagame")).toBe(false);
+  });
+
+  it("'!' only matches the whole word", () => {
+    expect(filter(["pet!"], "Comedouro Pet Inox")).toBe(true);
+    expect(filter(["pet!"], "Peteca de Praia")).toBe(false);
+  });
+
+  it("ignores accents and case, and spaces match hyphens", () => {
+    expect(filter(["fogao"], "FOGÃO 4 Bocas")).toBe(true);
+    expect(filter(["placa de video"], "Placa-de-Vídeo RTX 4060")).toBe(true);
+  });
+
+  it("escapes regex characters in words", () => {
+    expect(filter(["black+decker"], "Furadeira Black+Decker 500W")).toBe(true);
+    expect(filter(["black+decker"], "Blackkdecker")).toBe(false);
+  });
+});
+
+describe("catalog classification", () => {
+  it.each([
+    ["Air Fryer Mondial 4L", "casa"],
+    ["Ração Golden Cães Adultos 15kg", "pet"],
+    ["Whey Protein Growth 1kg", "fitness"],
+    ["Smartphone Motorola Moto G85 256GB", "celulares"],
+    ["Console PlayStation 5 Slim", "games"],
+    ["Furadeira de Impacto Bosch", "ferramentas"],
+  ])("%s → %s", (title, slug) => {
+    expect(classifyNiches(title, catalog)).toContain(slug);
+  });
+
+  it.each([
+    "Box Especial de Colecionador Jogos Vorazes - Edição de Luxo",
+    "O Jardim Secreto - Edição Ilustrada",
+    "As aventuras do Capitão Cueca – Vol. 1 em cores!",
+    "Livro O Homem-Cão",
+  ])("book titles stay out of the catalog: %s", (title) => {
+    expect(classifyNiches(title, catalog)).toEqual([]);
+  });
+
+  it("an offer found by a niche keeps it and joins the catch-all, without title reclassification", () => {
+    const niches = [{ slug: CATCH_ALL_SLUG, titleFilter: CATCH_ALL_FILTER }, ...catalog];
+    expect(withTitleNiches(["geek"], "Jogos Vorazes", niches)).toEqual(["geek", CATCH_ALL_SLUG]);
+    expect(withTitleNiches(["geek"], "Jogos Vorazes", catalog)).toEqual(["geek"]);
+  });
+
+  it("an offer from a source without niche is classified by title, catch-all included", () => {
+    const niches = [{ slug: CATCH_ALL_SLUG, titleFilter: CATCH_ALL_FILTER }, ...catalog];
+    expect(withTitleNiches([], "Ração Golden Cães 15kg", niches)).toEqual([CATCH_ALL_SLUG, "pet"]);
+  });
+});
