@@ -81,6 +81,10 @@ model Channel {
   /// Instância da Evolution diferente por canal; se vazio usa EVOLUTION_INSTANCE.
   evolutionInstance String?
   minDiscount       Int      @default(0)
+  /// Nota mínima da oferta (0–100, ver services/offers/score.ts).
+  minScore          Int      @default(0)
+  /// Só envia quando o preço caiu para o menor dos últimos 90 dias.
+  onlyLowestPrice   Boolean  @default(false)
   priceMin          Decimal? @db.Decimal(10, 2)
   priceMax          Decimal? @db.Decimal(10, 2)
   /// Lojas aceitas; vazio aceita todas.
@@ -111,10 +115,13 @@ model Product {
   isInternational  Boolean  @default(false)
   /// De onde a oferta veio (ml-scraper, amazon-scraper, promobit, telegram:<canal>...).
   source           String   @default("legacy")
+  /// Nota 0–100 da oferta atual (services/offers/score.ts).
+  score            Int      @default(0)
   createdAt        DateTime @default(now())
 
-  niches     Niche[]
-  sentOffers SentOffer[]
+  niches       Niche[]
+  sentOffers   SentOffer[]
+  priceHistory PriceHistory[]
 
   @@unique([store, externalId])
   @@map("products")
@@ -136,4 +143,16 @@ model SentOffer {
   @@index([productId, channelId, sentAt])
   @@index([channelId, sentAt])
   @@map("sent_offers")
+}
+
+/// Histórico de preço: uma linha só quando o preço muda (base do selo "menor preço em 90 dias").
+model PriceHistory {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  price      Decimal  @db.Decimal(10, 2)
+  recordedAt DateTime @default(now())
+
+  @@index([productId, recordedAt])
+  @@map("price_history")
 }

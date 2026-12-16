@@ -2,6 +2,8 @@ import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
 import { buildKeywordSearches, loadActiveNiches } from "../services/niches/niche-repository.js";
 import { dispatchOffer } from "../services/offer-dispatcher.js";
+import { checkLowestPrice, recordPrice } from "../services/offers/price-history.js";
+import { scoreOffer } from "../services/offers/score.js";
 import { getPromotionsFromAmazon } from "../services/scraping/amazon.service.js";
 import { getPromotionsFromMercadoLivre } from "../services/scraping/mercado-livre.service.js";
 import { dedupeByExternalId, type ScrapedOffer } from "../services/scraping/shared.js";
@@ -56,13 +58,14 @@ export async function checkPromotionsJob() {
 
   for (const promotion of promotions) {
     const { nicheSlugs, ...data } = promotion;
+    const { score } = scoreOffer(promotion);
     const connectNiches = { connect: nicheSlugs.map((slug) => ({ slug })) };
 
     const product = await prisma.product.upsert({
       where: {
         store_externalId: { store: promotion.store, externalId: promotion.externalId },
       },
-      create: { ...data, niches: connectNiches },
+      create: { ...data, score, niches: connectNiches },
       update: {
         title: data.title,
         originalPrice: data.originalPrice,
@@ -73,13 +76,17 @@ export async function checkPromotionsJob() {
         coupon: data.coupon ?? null,
         paymentMethod: data.paymentMethod ?? null,
         isInternational: data.isInternational ?? false,
+        score,
         // Acumula nichos: um produto achado por "geek" hoje e por "tech" amanhã fica nos dois.
         niches: connectNiches,
       },
       include: { niches: { select: { id: true } } },
     });
 
-    const sent = await dispatchOffer(product);
+    await recordPrice(product.id, data.promotionalPrice);
+    const isLowestPrice = await checkLowestPrice(product.id, data.promotionalPrice);
+
+    const sent = await dispatchOffer(product, { isLowestPrice });
     if (sent > 0) await delay(DISPATCH_DELAY_MS);
   }
 }

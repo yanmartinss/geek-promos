@@ -4,7 +4,7 @@ import { EvolutionNotifier } from "./evolution.js";
 import { TelegramNotifier } from "./telegram.js";
 import type { Notifier } from "./types.js";
 
-export type { Notifier, Offer } from "./types.js";
+export { NO_CONTEXT, type Notifier, type Offer, type OfferContext } from "./types.js";
 export { EvolutionNotifier } from "./evolution.js";
 export { TelegramNotifier } from "./telegram.js";
 

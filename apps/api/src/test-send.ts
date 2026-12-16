@@ -3,7 +3,10 @@ import { prisma } from "./lib/prisma.js";
 import { applyTags } from "./services/affiliate/tags.js";
 import { dispatchOffer } from "./services/offer-dispatcher.js";
 
-/** `pnpm test-send [--niche <slug>]` — sem --niche, usa todos os nichos ativos (envia para todos os canais deles). */
+/**
+ * `pnpm test-send [--niche <slug>] [--lowest]` — sem --niche, usa todos os nichos ativos (envia para
+ * todos os canais deles). --lowest simula o selo "menor preço dos últimos 90 dias".
+ */
 function nicheArg(): string | null {
   const index = process.argv.indexOf("--niche");
   return index >= 0 ? (process.argv[index + 1] ?? null) : null;
@@ -37,6 +40,7 @@ async function main(): Promise<void> {
       coupon: "HOJEVALEAPENA",
       paymentMethod: "no PIX",
       source: "test-send",
+      score: 100,
       niches: { connect: niches.map(({ id }) => ({ id })) },
     },
     include: { niches: { select: { id: true } } },
@@ -44,7 +48,7 @@ async function main(): Promise<void> {
 
   console.log(`Produto mockado criado: ${product.id} (${externalId}) nos nichos: ${niches.map((n) => n.slug).join(", ")}`);
 
-  const sent = await dispatchOffer(product);
+  const sent = await dispatchOffer(product, { isLowestPrice: process.argv.includes("--lowest") });
 
   console.log(`${sent} envio(s). Registro mantido no banco para inspeção.`);
 }

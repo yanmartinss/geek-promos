@@ -1,5 +1,5 @@
 import { formatWhatsAppCaption } from "./format.js";
-import type { Notifier, Offer } from "./types.js";
+import type { Notifier, Offer, OfferContext } from "./types.js";
 
 export interface EvolutionConfig {
   url: string;
@@ -15,7 +15,7 @@ export class EvolutionNotifier implements Notifier {
     private readonly config: EvolutionConfig,
   ) {}
 
-  async send(offer: Offer): Promise<void> {
+  async send(offer: Offer, context: OfferContext): Promise<void> {
     if (!offer.imageUrl) {
       throw new Error("Produto sem imagem para envio no WhatsApp");
     }
@@ -31,7 +31,7 @@ export class EvolutionNotifier implements Notifier {
         number: this.target,
         mediatype: "image",
         media: offer.imageUrl,
-        caption: formatWhatsAppCaption(offer),
+        caption: formatWhatsAppCaption(offer, context),
         mimetype: "image/jpeg",
       }),
     });

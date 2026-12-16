@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { rejectReason, type ChannelRules, type FilterableProduct } from "./channel-filter.js";
+import { rejectReason as rejectWith, type ChannelRules, type FilterableProduct, type FilterContext } from "./channel-filter.js";
+
+const rejectReason = (product: FilterableProduct, channel: ChannelRules, context: FilterContext = { isLowestPrice: false }) =>
+  rejectWith(product, channel, context);
 
 // Prisma devolve Decimal; o filtro só depende de Number(...), então string basta nos testes.
 const dec = (value: number) => String(value) as unknown as FilterableProduct["promotionalPrice"];
 
 function product(overrides: Partial<Record<keyof FilterableProduct, unknown>> = {}): FilterableProduct {
-  return { store: "AMAZON", discountPercent: dec(30), promotionalPrice: dec(100), ...overrides } as FilterableProduct;
+  return { store: "AMAZON", discountPercent: dec(30), promotionalPrice: dec(100), score: 70, ...overrides } as FilterableProduct;
 }
 
 function channel(overrides: Partial<Record<keyof ChannelRules, unknown>> = {}): ChannelRules {
-  return { minDiscount: 0, priceMin: null, priceMax: null, stores: [], ...overrides } as ChannelRules;
+  return { minDiscount: 0, minScore: 0, onlyLowestPrice: false, priceMin: null, priceMax: null, stores: [], ...overrides } as ChannelRules;
 }
 
 describe("rejectReason", () => {
@@ -41,6 +44,17 @@ describe("rejectReason", () => {
   it("rejects prices outside the range", () => {
     expect(rejectReason(product({ promotionalPrice: dec(15) }), channel({ priceMin: dec(20) }))).toMatch(/^Abaixo de R\$/);
     expect(rejectReason(product({ promotionalPrice: dec(600) }), channel({ priceMax: dec(500) }))).toMatch(/^Acima de R\$/);
+  });
+
+  it("rejects a score below the channel minimum", () => {
+    expect(rejectReason(product({ score: 55 }), channel({ minScore: 70 }))).toBe("Nota 55 (mínimo 70)");
+    expect(rejectReason(product({ score: 70 }), channel({ minScore: 70 }))).toBeNull();
+  });
+
+  it("only-lowest-price channels need the lowest price in 90 days", () => {
+    const lowestOnly = channel({ onlyLowestPrice: true });
+    expect(rejectReason(product(), lowestOnly, { isLowestPrice: false })).toBe("Não é o menor preço dos últimos 90 dias");
+    expect(rejectReason(product(), lowestOnly, { isLowestPrice: true })).toBeNull();
   });
 
   it("accepts a price inside the range", () => {

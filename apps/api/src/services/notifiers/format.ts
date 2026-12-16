@@ -1,4 +1,6 @@
-import type { Offer } from "./types.js";
+import { NO_CONTEXT, type Offer, type OfferContext } from "./types.js";
+
+export const LOWEST_PRICE_LINE = "🔥 Menor preço dos últimos 90 dias";
 
 function formatPriceCompact(value: unknown): string {
   const amount = Number(value);
@@ -27,7 +29,7 @@ export function formatPriceLine(offer: Offer): string {
 
 function buildCaption(
   offer: Offer,
-  { includeLink }: { includeLink: boolean },
+  { includeLink, isLowestPrice }: { includeLink: boolean } & OfferContext,
 ): string {
   const lines = [offer.title, ""];
 
@@ -46,6 +48,10 @@ function buildCaption(
     lines.push(formatPriceLine(offer));
   }
 
+  if (isLowestPrice) {
+    lines.push("", LOWEST_PRICE_LINE);
+  }
+
   if (includeLink) {
     lines.push("", `🔗 ${offer.affiliateUrl}`);
   }
@@ -61,8 +67,8 @@ function hasShortAffiliateLink(offer: Offer): boolean {
 }
 
 /** Link de afiliado do ML pode passar de 1KB por causa do tracking — nesse caso vai num botão em vez da legenda, pra não estourar o limite do Telegram. */
-export function formatTelegramCaption(offer: Offer): string {
-  return buildCaption(offer, { includeLink: hasShortAffiliateLink(offer) });
+export function formatTelegramCaption(offer: Offer, context: OfferContext = NO_CONTEXT): string {
+  return buildCaption(offer, { ...context, includeLink: hasShortAffiliateLink(offer) });
 }
 
 /** Quando o link não coube na legenda (ver hasShortAffiliateLink), o notifier precisa oferecer um botão. */
@@ -70,6 +76,6 @@ export function needsLinkButton(offer: Offer): boolean {
   return !hasShortAffiliateLink(offer);
 }
 
-export function formatWhatsAppCaption(offer: Offer): string {
-  return buildCaption(offer, { includeLink: true });
+export function formatWhatsAppCaption(offer: Offer, context: OfferContext = NO_CONTEXT): string {
+  return buildCaption(offer, { ...context, includeLink: true });
 }

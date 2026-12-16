@@ -52,3 +52,23 @@ describe("formatWhatsAppCaption", () => {
     expect(caption).toContain("https://exemplo.com/produto");
   });
 });
+
+describe("lowest-price badge", () => {
+  it("is absent by default", () => {
+    expect(formatTelegramCaption(makeOffer())).not.toContain("Menor preço");
+    expect(formatWhatsAppCaption(makeOffer())).not.toContain("Menor preço");
+  });
+
+  it("appears before the link when the price is the lowest in 90 days", () => {
+    const caption = formatWhatsAppCaption(makeOffer(), { isLowestPrice: true });
+    const lines = caption.split("\n");
+    const badge = lines.indexOf("🔥 Menor preço dos últimos 90 dias");
+    const link = lines.findIndex((line) => line.startsWith("🔗"));
+    expect(badge).toBeGreaterThan(0);
+    expect(badge).toBeLessThan(link);
+  });
+
+  it("also shows in the Telegram caption", () => {
+    expect(formatTelegramCaption(makeOffer(), { isLowestPrice: true })).toContain("🔥 Menor preço dos últimos 90 dias");
+  });
+});
