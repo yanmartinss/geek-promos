@@ -2,7 +2,7 @@
  * `pnpm db:seed` (ou `npx prisma db seed`) — idempotente: cria o que falta e nunca sobrescreve
  * nichos/canais já existentes, então edições feitas direto no banco são preservadas.
  */
-import type { Platform } from "../../generated/prisma/client.js";
+import type { Platform, SourceType } from "../../generated/prisma/client.js";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
 
@@ -47,6 +47,50 @@ const NICHES: NicheSeed[] = [
   },
 ];
 
+interface SourceSeed {
+  name: string;
+  type: SourceType;
+  url: string;
+  /** null = sem nicho fixo: cada oferta é classificada pelo titleFilter dos nichos ativos. */
+  nicheSlug: string | null;
+}
+
+const promobit = (slug: string) => `https://www.promobit.com.br/promocoes/${slug}/`;
+
+/**
+ * Fontes externas. Uma fonte ligada a um nicho desativado fica parada até o nicho ser ativado.
+ * Canais do Telegram: qualquer canal público de ofertas (t.me/<nome>) — adicione os seus com
+ * INSERT INTO sources (id, name, type, url, "nicheId") ou estendendo esta lista.
+ */
+const SOURCES: SourceSeed[] = [
+  { name: "Promobit · Livros e eReaders", type: "PROMOBIT", url: promobit("livros-ebooks-e-ereaders"), nicheSlug: "geek" },
+  { name: "Promobit · Brinquedos e Hobbies", type: "PROMOBIT", url: promobit("brinquedos-e-hobbies"), nicheSlug: null },
+  { name: "Pechinchou · Ofertas do Dia", type: "PECHINCHOU", url: "https://www.pechinchou.com.br/", nicheSlug: null },
+  { name: "Promobit · Games", type: "PROMOBIT", url: promobit("games"), nicheSlug: "games" },
+  { name: "Promobit · Informática", type: "PROMOBIT", url: promobit("informatica"), nicheSlug: "tech" },
+  { name: "Telegram · Ofertas de Computador", type: "TELEGRAM", url: "promobit", nicheSlug: "tech" },
+  { name: "Promobit · Eletroportáteis", type: "PROMOBIT", url: promobit("eletroportateis"), nicheSlug: "casa" },
+];
+
+async function seedSources(): Promise<void> {
+  for (const source of SOURCES) {
+    const existing = await prisma.source.findUnique({ where: { type_url: { type: source.type, url: source.url } } });
+    if (existing) {
+      console.log(`• Fonte "${source.name}" já existe — mantida como está.`);
+      continue;
+    }
+    await prisma.source.create({
+      data: {
+        name: source.name,
+        type: source.type,
+        url: source.url,
+        ...(source.nicheSlug ? { niche: { connect: { slug: source.nicheSlug } } } : {}),
+      },
+    });
+    console.log(`✅ Fonte "${source.name}" criada${source.nicheSlug ? ` no nicho "${source.nicheSlug}"` : " (sem nicho fixo)"}.`);
+  }
+}
+
 async function seedNiches(): Promise<void> {
   for (const niche of NICHES) {
     const existing = await prisma.niche.findUnique({ where: { slug: niche.slug } });
@@ -85,6 +129,7 @@ async function seedChannel(platform: Platform, target: string | null, name: stri
 
 async function main(): Promise<void> {
   await seedNiches();
+  await seedSources();
   await seedChannel("TELEGRAM", config.seedDefaults.telegramChatId, "Telegram principal", "geek");
   await seedChannel("WHATSAPP", config.seedDefaults.whatsappId, "WhatsApp principal", "geek");
 }

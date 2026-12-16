@@ -35,6 +35,23 @@ export function buildKeywordSearches(niches: NicheSearchInput[]): KeywordSearch[
   return searches;
 }
 
+/**
+ * Nichos cujo titleFilter casa com o título — para ofertas de fontes sem nicho fixo.
+ * Nicho sem titleFilter não entra: senão receberia toda oferta de toda fonte.
+ */
+export function classifyNiches(title: string, niches: Pick<Niche, "slug" | "titleFilter">[]): string[] {
+  return niches
+    .filter((niche) => {
+      if (!niche.titleFilter) return false;
+      try {
+        return new RegExp(niche.titleFilter, "i").test(title);
+      } catch {
+        return false;
+      }
+    })
+    .map((niche) => niche.slug);
+}
+
 /** Carrega os nichos ativos e já devolve as buscas — usado pelo job e pelos scripts manuais. */
 export async function loadKeywordSearches(): Promise<KeywordSearch[]> {
   return buildKeywordSearches(await loadActiveNiches());

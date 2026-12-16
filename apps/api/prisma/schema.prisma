@@ -37,8 +37,36 @@ model Niche {
 
   channels Channel[]
   products Product[]
+  sources  Source[]
 
   @@map("niches")
+}
+
+enum SourceType {
+  PROMOBIT
+  PECHINCHOU
+  TELEGRAM
+}
+
+/// Fonte externa de ofertas: agregadores (Promobit, Pechinchou) e canais públicos do Telegram.
+/// Os links delas passam pelo motor de afiliado (services/affiliate) e saem com as SUAS tags.
+model Source {
+  id         String     @id @default(uuid())
+  name       String
+  type       SourceType
+  /// URL da página (Promobit/Pechinchou) ou nome do canal público do Telegram.
+  url        String
+  /// Nicho das ofertas desta fonte; null = classifica pelo titleFilter de cada nicho ativo.
+  nicheId    String?
+  niche      Niche?     @relation(fields: [nicheId], references: [id], onDelete: SetNull)
+  active     Boolean    @default(true)
+  /// Cursor do Telegram: último post já lido.
+  lastPostId Int?
+  lastRunAt  DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@unique([type, url])
+  @@map("sources")
 }
 
 /// Destino de envio (grupo/canal) com suas próprias regras de filtro.

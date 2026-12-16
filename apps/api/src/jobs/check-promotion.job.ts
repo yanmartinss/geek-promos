@@ -1,10 +1,11 @@
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
-import { loadKeywordSearches } from "../services/niches/niche-repository.js";
+import { buildKeywordSearches, loadActiveNiches } from "../services/niches/niche-repository.js";
 import { dispatchOffer } from "../services/offer-dispatcher.js";
 import { getPromotionsFromAmazon } from "../services/scraping/amazon.service.js";
 import { getPromotionsFromMercadoLivre } from "../services/scraping/mercado-livre.service.js";
 import { dedupeByExternalId, type ScrapedOffer } from "../services/scraping/shared.js";
+import { collectFromSources } from "../services/sources/index.js";
 
 /** Espaçamento entre disparos pra não estourar o rate limit do Telegram (~20 msgs/min por chat). */
 const DISPATCH_DELAY_MS = 3000;
@@ -13,19 +14,27 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Roda todas as fontes em paralelo; uma fonte que falha não derruba as outras. */
+/**
+ * Roda tudo em paralelo — scrapers de busca (ML/Amazon, pelas palavras-chave dos nichos) e fontes
+ * externas (Promobit, Pechinchou, canais do Telegram). Uma fonte que falha não derruba as outras.
+ */
 async function collectOffers(): Promise<ScrapedOffer[]> {
-  const searches = await loadKeywordSearches();
-  if (searches.length === 0) {
-    console.warn("⚠️  Nenhum nicho ativo com palavras-chave — rode `pnpm db:seed` ou ative um nicho.");
+  const niches = await loadActiveNiches();
+  if (niches.length === 0) {
+    console.warn("⚠️  Nenhum nicho ativo — rode `pnpm db:seed` ou ative um nicho.");
     return [];
   }
 
   const sources: { name: string; run: () => Promise<ScrapedOffer[]> }[] = [
-    { name: "Mercado Livre", run: () => getPromotionsFromMercadoLivre(searches) },
+    { name: "Fontes externas", run: () => collectFromSources(niches) },
   ];
-  if (config.amazon) {
-    sources.push({ name: "Amazon", run: () => getPromotionsFromAmazon(searches) });
+
+  const searches = buildKeywordSearches(niches);
+  if (searches.length > 0) {
+    sources.push({ name: "Mercado Livre", run: () => getPromotionsFromMercadoLivre(searches) });
+    if (config.amazon) {
+      sources.push({ name: "Amazon", run: () => getPromotionsFromAmazon(searches) });
+    }
   }
 
   const results = await Promise.allSettled(sources.map((source) => source.run()));

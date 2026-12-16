@@ -57,7 +57,8 @@ export function isMercadoLivreShowcase(url: string): boolean {
 export function reachedStore(url: string): boolean {
   const host = hostOf(url);
   if (!storeFromHost(host)) return false;
-  if (/^(s\.shopee\.|s\.click\.aliexpress\.)/.test(host)) return false;
+  // Encurtadores que moram em subdomínio da própria loja
+  if (/^(s\.shopee\.|s\.click\.aliexpress\.|a\.aliexpress\.)/.test(host)) return false;
   if (/mercadoli[vb]re\.com(\.[a-z]{2})?\/(sec|social)\//i.test(url)) return false;
 
   let path = "";

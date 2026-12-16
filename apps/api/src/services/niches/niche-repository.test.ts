@@ -2,7 +2,24 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/prisma.js", () => ({ prisma: {} }));
 
-const { buildKeywordSearches } = await import("./niche-repository.js");
+const { buildKeywordSearches, classifyNiches } = await import("./niche-repository.js");
+
+describe("classifyNiches", () => {
+  const niches = [
+    { slug: "geek", titleFilter: "livro|funko" },
+    { slug: "tech", titleFilter: "ssd|kindle" },
+    { slug: "tudo", titleFilter: null },
+    { slug: "quebrado", titleFilter: "(" },
+  ];
+
+  it("returns every niche whose filter matches, case-insensitively", () => {
+    expect(classifyNiches("Kindle + LIVRO de brinde", niches)).toEqual(["geek", "tech"]);
+  });
+
+  it("never matches niches without a filter or with an invalid regex", () => {
+    expect(classifyNiches("qualquer coisa (", niches)).toEqual([]);
+  });
+});
 
 describe("buildKeywordSearches", () => {
   it("flattens keywords from every niche, tagged with the niche slug", () => {

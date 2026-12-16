@@ -32,6 +32,7 @@ describe("reachedStore", () => {
   it.each([
     "https://amzn.to/3abcd",
     "https://s.shopee.com.br/abc",
+    "https://a.aliexpress.com/_c3SqOhkr",
     "https://www.mercadolivre.com.br/social/perfil?matt_tool=1",
     "https://www.mercadolivre.com.br/sec/abc",
     "https://shopee.com.br/unsupported.html",
