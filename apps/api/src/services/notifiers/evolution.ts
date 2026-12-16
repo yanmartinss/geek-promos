@@ -11,7 +11,7 @@ export class EvolutionNotifier implements Notifier {
   readonly platform = "WHATSAPP" as const;
 
   constructor(
-    readonly channelId: string,
+    readonly target: string,
     private readonly config: EvolutionConfig,
   ) {}
 
@@ -27,15 +27,14 @@ export class EvolutionNotifier implements Notifier {
         apikey: apiKey,
         "Content-Type": "application/json",
       },
-        body: JSON.stringify({
-          number: this.channelId,
-          mediatype: "image",
-          media: offer.imageUrl,
-          caption: formatWhatsAppCaption(offer),
-          mimetype: "image/jpeg",
-        }),
-      },
-    );
+      body: JSON.stringify({
+        number: this.target,
+        mediatype: "image",
+        media: offer.imageUrl,
+        caption: formatWhatsAppCaption(offer),
+        mimetype: "image/jpeg",
+      }),
+    });
 
     if (!response.ok) {
       throw new Error(`Evolution API respondeu com status ${response.status}`);

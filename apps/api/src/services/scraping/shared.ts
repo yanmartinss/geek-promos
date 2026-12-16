@@ -19,6 +19,22 @@ export interface ScrapedOffer {
   coupon?: string;
   paymentMethod?: string;
   isInternational?: boolean;
+  /** Origem da oferta (ml-scraper, amazon-scraper, ml-api...). */
+  source: string;
+  /** Nichos que encontraram esta oferta (pela palavra-chave buscada). */
+  nicheSlugs: string[];
+}
+
+/** Uma palavra-chave a buscar, com o filtro de título e o nicho que a definiu. */
+export interface KeywordSearch {
+  keyword: string;
+  nicheSlug: string;
+  /** null aceita qualquer título. */
+  titleFilter: RegExp | null;
+}
+
+export function matchesTitleFilter(search: KeywordSearch, title: string): boolean {
+  return search.titleFilter === null || search.titleFilter.test(title);
 }
 
 /** Rotated per page so requests don't share one fixed fingerprint. */
@@ -96,11 +112,16 @@ export function computeDiscountPercent(originalPrice: number, promotionalPrice: 
   return Math.round(((originalPrice - promotionalPrice) / originalPrice) * 100);
 }
 
+/** Mantém a primeira oferta por (loja, externalId), juntando os nichos de todas as ocorrências. */
 export function dedupeByExternalId(offers: ScrapedOffer[]): ScrapedOffer[] {
   const seen = new Map<string, ScrapedOffer>();
   for (const offer of offers) {
-    if (!seen.has(offer.externalId)) {
-      seen.set(offer.externalId, offer);
+    const key = `${offer.store}:${offer.externalId}`;
+    const existing = seen.get(key);
+    if (!existing) {
+      seen.set(key, { ...offer, nicheSlugs: [...new Set(offer.nicheSlugs)] });
+    } else {
+      existing.nicheSlugs = [...new Set([...existing.nicheSlugs, ...offer.nicheSlugs])];
     }
   }
   return [...seen.values()];

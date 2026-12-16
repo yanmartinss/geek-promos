@@ -13,6 +13,7 @@ import {
   gotoWithRetry,
   hashString,
   jitter,
+  matchesTitleFilter,
   normalizePaymentMethod,
   parseDiscount,
   parsePrice,
@@ -20,10 +21,13 @@ import {
   randomUserAgent,
   shuffle,
   textOf,
+  type KeywordSearch,
   type ScrapedOffer,
 } from "./shared.js";
 
-export type { ScrapedOffer };
+export type { KeywordSearch, ScrapedOffer };
+
+const SOURCE = "ml-scraper";
 
 const CARD_SELECTOR = "li.ui-search-layout__item, div.ui-search-result__wrapper";
 const LINK_SELECTORS = ["a.ui-search-link", "a.poly-component__title", "a[href*='/p/']", "a[href*='MLB-']"];
@@ -40,7 +44,7 @@ export function looksInternational(cardText: string): boolean {
   return /internacional/i.test(cardText);
 }
 
-export async function getPromotionsFromMercadoLivre(): Promise<ScrapedOffer[]> {
+export async function getPromotionsFromMercadoLivre(searches: KeywordSearch[]): Promise<ScrapedOffer[]> {
   const proxy = parseProxyUrl(config.scraper.proxyUrl);
   if (proxy) {
     console.log(`🌐 Usando proxy ${proxy.server} para o scraper.`);
@@ -55,7 +59,7 @@ export async function getPromotionsFromMercadoLivre(): Promise<ScrapedOffer[]> {
   const state = { blocked: false };
 
   try {
-    const batches = chunk(shuffle(config.scraper.keywords), config.scraper.batchSize);
+    const batches = chunk(shuffle(searches), config.scraper.batchSize);
 
     for (const [index, batch] of batches.entries()) {
       const queue = [...batch];
@@ -85,13 +89,14 @@ export async function getPromotionsFromMercadoLivre(): Promise<ScrapedOffer[]> {
   return dedupeByExternalId(results);
 }
 
-async function runWorker(browser: Browser, queue: string[], results: ScrapedOffer[], state: { blocked: boolean }): Promise<void> {
+async function runWorker(browser: Browser, queue: KeywordSearch[], results: ScrapedOffer[], state: { blocked: boolean }): Promise<void> {
   while (queue.length > 0 && !state.blocked) {
-    const keyword = queue.shift();
-    if (!keyword) return;
+    const search = queue.shift();
+    if (!search) return;
+    const { keyword } = search;
 
     try {
-      const { offers, blocked } = await scrapeKeyword(browser, keyword);
+      const { offers, blocked } = await scrapeKeyword(browser, search);
       results.push(...offers);
       if (blocked) state.blocked = true;
     } catch (error) {
@@ -102,7 +107,8 @@ async function runWorker(browser: Browser, queue: string[], results: ScrapedOffe
   }
 }
 
-async function scrapeKeyword(browser: Browser, keyword: string): Promise<{ offers: ScrapedOffer[]; blocked: boolean }> {
+async function scrapeKeyword(browser: Browser, search: KeywordSearch): Promise<{ offers: ScrapedOffer[]; blocked: boolean }> {
+  const { keyword } = search;
   const page = await browser.newPage({ userAgent: randomUserAgent() });
   page.setDefaultTimeout(config.scraper.pageTimeoutMs);
 
@@ -144,12 +150,12 @@ async function scrapeKeyword(browser: Browser, keyword: string): Promise<{ offer
     const offers: ScrapedOffer[] = [];
 
     for (const card of cardHandles.slice(0, config.scraper.maxItemsPerKeywordMercadoLivre)) {
-      const offer = await extractOfferFromCard(card).catch((error: unknown) => {
+      const offer = await extractOfferFromCard(card, search).catch((error: unknown) => {
         console.warn("⚠️  Card ignorado por erro de extração:", error);
         return null;
       });
 
-      if (offer && config.scraper.titleKeywordFilter.test(offer.title)) {
+      if (offer && matchesTitleFilter(search, offer.title)) {
         offers.push(offer);
       }
     }
@@ -160,7 +166,7 @@ async function scrapeKeyword(browser: Browser, keyword: string): Promise<{ offer
   }
 }
 
-async function extractOfferFromCard(card: ElementHandle): Promise<ScrapedOffer | null> {
+async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch): Promise<ScrapedOffer | null> {
   const link = await firstMatch(card, LINK_SELECTORS);
   const productUrl = link ? await link.getAttribute("href") : null;
   if (!productUrl) return null;
@@ -197,6 +203,8 @@ async function extractOfferFromCard(card: ElementHandle): Promise<ScrapedOffer |
     affiliateUrl: wrapAffiliateLink(productUrl),
     ...(paymentMethod ? { paymentMethod } : {}),
     isInternational: looksInternational(cardText),
+    source: SOURCE,
+    nicheSlugs: [search.nicheSlug],
   };
 }
 

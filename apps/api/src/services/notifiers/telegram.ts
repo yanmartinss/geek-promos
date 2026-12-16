@@ -1,22 +1,34 @@
 import { Telegraf } from "telegraf";
 
-import { config } from "../../config.js";
 import { formatTelegramCaption, needsLinkButton } from "./format.js";
 import type { Notifier, Offer } from "./types.js";
 
-const bot = new Telegraf(config.telegram.botToken);
+/** Um cliente por token: canais diferentes podem usar bots diferentes (um por nicho, por exemplo). */
+const bots = new Map<string, Telegraf>();
+
+function botFor(token: string): Telegraf {
+  let bot = bots.get(token);
+  if (!bot) {
+    bot = new Telegraf(token);
+    bots.set(token, bot);
+  }
+  return bot;
+}
 
 export class TelegramNotifier implements Notifier {
   readonly platform = "TELEGRAM" as const;
 
-  constructor(readonly channelId: string) {}
+  constructor(
+    readonly target: string,
+    private readonly botToken: string,
+  ) {}
 
   async send(offer: Offer): Promise<void> {
     if (!offer.imageUrl) {
       throw new Error("Produto sem imagem para envio no Telegram");
     }
 
-    await bot.telegram.sendPhoto(this.channelId, offer.imageUrl, {
+    await botFor(this.botToken).telegram.sendPhoto(this.target, offer.imageUrl, {
       caption: formatTelegramCaption(offer),
       ...(needsLinkButton(offer)
         ? { reply_markup: { inline_keyboard: [[{ text: "🔗 Ver oferta", url: offer.affiliateUrl }]] } }

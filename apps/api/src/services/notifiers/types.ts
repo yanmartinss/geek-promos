@@ -4,6 +4,7 @@ export type Offer = Product;
 
 export interface Notifier {
   readonly platform: Platform;
-  readonly channelId: string;
+  /** Destino efetivo (chat_id/número) — gravado no histórico de envios. */
+  readonly target: string;
   send(offer: Offer): Promise<void>;
 }

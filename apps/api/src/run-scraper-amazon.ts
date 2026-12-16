@@ -1,8 +1,9 @@
 import { prisma } from "./lib/prisma.js";
+import { loadKeywordSearches } from "./services/niches/niche-repository.js";
 import { getPromotionsFromAmazon } from "./services/scraping/amazon.service.js";
 
 async function main() {
-  const promotions = await getPromotionsFromAmazon();
+  const promotions = await getPromotionsFromAmazon(await loadKeywordSearches());
   console.log(`🔎 ${promotions.length} oferta(s) encontrada(s) após filtros.`);
   for (const p of promotions) {
     const tag = p.isInternational ? " | 🌍 INTERNACIONAL" : "";

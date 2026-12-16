@@ -1,33 +1,28 @@
-import type { Platform, Store } from "../../../generated/prisma/client.js";
+import type { Platform } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export async function isOfferAlreadySent(
-  externalId: string,
-  store: Store,
-  platform: Platform,
-  days: number,
-): Promise<boolean> {
+/** Dedup por (produto, canal): a mesma oferta pode ir para vários canais, mas só uma vez em cada. */
+export async function isOfferAlreadySent(productId: string, channelId: string, days: number): Promise<boolean> {
   const since = new Date(Date.now() - days * DAY_MS);
 
   const sentCount = await prisma.sentOffer.count({
-    where: {
-      platform,
-      sentAt: { gte: since },
-      product: { store, externalId },
-    },
+    where: { productId, channelId, sentAt: { gte: since } },
   });
 
   return sentCount > 0;
 }
 
-export async function recordSentOffer(
-  productId: string,
-  platform: Platform,
-  channelId: string,
-) {
+/** Envios do canal nas últimas 24h — base do `dailyLimit`. */
+export async function countSentInLastDay(channelId: string): Promise<number> {
+  return prisma.sentOffer.count({
+    where: { channelId, sentAt: { gte: new Date(Date.now() - DAY_MS) } },
+  });
+}
+
+export async function recordSentOffer(productId: string, channelId: string, platform: Platform, target: string) {
   return prisma.sentOffer.create({
-    data: { productId, platform, channelId },
+    data: { productId, channelId, platform, target },
   });
 }

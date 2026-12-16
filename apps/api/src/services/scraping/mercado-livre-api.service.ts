@@ -1,7 +1,13 @@
 import { config } from "../../config.js";
 import type { Store } from "../../../generated/prisma/client.js";
 import { getAccessToken, refreshAccessToken } from "../ml-auth/token-store.js";
-import { computeDiscountPercent, dedupeByExternalId, type ScrapedOffer } from "./shared.js";
+import {
+  computeDiscountPercent,
+  dedupeByExternalId,
+  matchesTitleFilter,
+  type KeywordSearch,
+  type ScrapedOffer,
+} from "./shared.js";
 
 interface MlSearchItem {
   id: string;
@@ -16,12 +22,13 @@ interface MlSearchResponse {
   results: MlSearchItem[];
 }
 
-export async function getPromotionsFromMercadoLivreApi(): Promise<ScrapedOffer[]> {
+export async function getPromotionsFromMercadoLivreApi(searches: KeywordSearch[]): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
 
-  for (const keyword of config.scraper.keywords) {
+  for (const search of searches) {
+    const { keyword } = search;
     try {
-      const items = await searchKeyword(keyword);
+      const items = await searchKeyword(search);
       results.push(...items);
     } catch (error) {
       console.error(`❌ Falha ao buscar palavra-chave "${keyword}" na API do Mercado Livre:`, error);
@@ -31,13 +38,13 @@ export async function getPromotionsFromMercadoLivreApi(): Promise<ScrapedOffer[]
   return dedupeByExternalId(results);
 }
 
-async function searchKeyword(keyword: string): Promise<ScrapedOffer[]> {
-  const data = await fetchSearch(keyword);
+async function searchKeyword(search: KeywordSearch): Promise<ScrapedOffer[]> {
+  const data = await fetchSearch(search.keyword);
 
   const offers: ScrapedOffer[] = [];
   for (const item of data.results.slice(0, config.scraper.maxItemsPerKeywordMercadoLivre)) {
-    const offer = await toScrapedOffer(item);
-    if (offer) offers.push(offer);
+    const offer = await toScrapedOffer(item, search);
+    if (offer && matchesTitleFilter(search, offer.title)) offers.push(offer);
   }
   return offers;
 }
@@ -64,7 +71,7 @@ async function fetchSearch(keyword: string, isRetry = false): Promise<MlSearchRe
   return response.json() as Promise<MlSearchResponse>;
 }
 
-async function toScrapedOffer(item: MlSearchItem): Promise<ScrapedOffer | null> {
+async function toScrapedOffer(item: MlSearchItem, search: KeywordSearch): Promise<ScrapedOffer | null> {
   if (!item.original_price || item.original_price <= item.price) return null;
 
   const discountPercent = computeDiscountPercent(item.original_price, item.price);
@@ -79,6 +86,8 @@ async function toScrapedOffer(item: MlSearchItem): Promise<ScrapedOffer | null> 
     discountPercent,
     imageUrl: item.thumbnail ?? null,
     affiliateUrl: wrapAffiliateLink(item.permalink),
+    source: "ml-api",
+    nicheSlugs: [search.nicheSlug],
   };
 }
 

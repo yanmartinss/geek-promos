@@ -21,8 +21,9 @@ Inside `apps/api`:
 - `pnpm scrape` — run the Playwright scraper once (`tsx src/run-scraper.ts`)
 - `pnpm check-promotions` — run the full check-promotions job once (scrape/fetch → upsert → dispatch), same logic the cron runs
 - `pnpm ml:oauth` — interactive OAuth setup for the Mercado Livre API (`src/scripts/ml-oauth-setup.ts`), writes tokens into the root `.env`
-- `pnpm test-send` — manually trigger a notifier send for debugging
 - `pnpm codegen` — Playwright codegen, useful when marketplace selectors change
+- `pnpm db:seed` — idempotent seed (`src/scripts/seed.ts`): creates the `geek` niche from `SEARCH_KEYWORDS`/`TITLE_KEYWORD_FILTER`, example niches (tech/games/casa, inactive), and channels from `TELEGRAM_CHAT_ID`/`EVOLUTION_WHATSAPP_ID`; never overwrites existing rows. Run it after migrating — without active niches and channels nothing is scraped or sent
+- `pnpm test-send [--niche <slug>]` — creates a mock product in the niche(s) and dispatches it to their real channels
 - `npx prisma migrate dev` / `npx prisma generate` — schema changes (Prisma client output is `apps/api/generated/prisma`, not the default location)
 
 Docker: `docker-compose.dev.yml` runs `api-dev` for local dev; `apps/api/Dockerfile` is the production build (multi-stage, installs Playwright's Chromium in the runtime image). `docker-compose.dev.yml` doesn't define its own `postgres` service — it depends on the one in `docker-compose.yml` — so start both files together:
@@ -36,20 +37,20 @@ There's a single `.env`/`.env.example` at the repo root — used by Docker Compo
 Everything lives in `apps/api/src`. Flow for the core feature (scrape → notify):
 
 1. **`scheduler/cron.ts`** — `node-cron` fires every 10 minutes, calling `jobs/check-promotion.job.ts`.
-2. **`jobs/check-promotion.job.ts`** — orchestrates: fetch offers, `prisma.product.upsert` (keyed on `[store, externalId]`), then `dispatchOffer` per product.
+2. **`jobs/check-promotion.job.ts`** — orchestrates: loads keyword searches from the active niches (`services/niches/niche-repository.ts`), runs the sources with `Promise.allSettled` (one failing source doesn't stop the others), `prisma.product.upsert` (keyed on `[store, externalId]`, accumulating niches), then `dispatchOffer` per product.
 3. **`services/scraping/`** — two independent ways to get Mercado Livre offers, both producing the same `ScrapedOffer` shape:
    - `mercado-livre.service.ts` — Playwright scraper (playwright-extra + stealth plugin) that hits the public search/deals page and parses HTML cards. Has anti-bot measures (rotating UA, image/font blocking, retry-with-backoff, block-page detection) since it's scraping without an API key.
    - `mercado-livre-api.service.ts` — official Mercado Livre API search, requires OAuth token from `services/ml-auth/`. Reuses helpers (`computeDiscountPercent`, `dedupeByExternalId`) from the Playwright service module.
    - Both wrap product links with affiliate params (`matt_word`/`matt_tool`).
    - `run-scraper.ts` / `run-check-promotions.ts` are standalone entry points for manually invoking these outside the cron.
 4. **`services/ml-auth/`** — Mercado Livre OAuth: `oauth.ts` does the token exchange/refresh HTTP calls, `token-store.ts` holds tokens in memory (seeded from env) and persists refreshed tokens back to the root `.env` via `env-file.ts`. `ml-oauth-setup.ts` is the one-time interactive flow to obtain the first token pair.
-5. **`services/offer-dispatcher.ts`** — for each configured `Notifier`, checks `offer-repository.ts` (`isOfferAlreadySent`, dedup window from `OFFER_DEDUP_DAYS`) before sending, then records the send in `SentOffer`. Dedup is per `(product, platform)`, not global, so the same offer can go to Telegram and WhatsApp independently.
-6. **`services/notifiers/`** — `Notifier` interface (`platform`, `channelId`, `send(offer)`); `index.ts#createNotifiers()` builds the active list — Telegram always, Evolution (WhatsApp) only if all `EVOLUTION_*` env vars are set (checked in `config.ts#resolveEvolutionConfig`). `format.ts` builds the outgoing message text/layout shared by notifiers.
+5. **`services/offer-dispatcher.ts`** — finds the active `Channel`s linked to the product's niches; per channel applies `routing/channel-filter.ts#rejectReason` (stores, min discount, price range — logs the reason in Portuguese), dedup (`isOfferAlreadySent`, window `OFFER_DEDUP_DAYS`) and `dailyLimit` (rolling 24h), then sends and records `SentOffer`. Dedup is per `(product, channel)`, so the same offer can go to several channels once each.
+6. **`services/notifiers/`** — `Notifier` interface (`platform`, `target`, `send(offer)`); `index.ts#notifierForChannel(channel)` builds one per DB channel — Telegram uses `channel.telegramBotToken` or `TELEGRAM_BOT_TOKEN` (so each niche can have its own bot), WhatsApp needs `EVOLUTION_API_URL/KEY/INSTANCE` (`channel.evolutionInstance` overrides the instance); X/Threads/Bluesky/Instagram platforms exist in the enum but have no notifier yet (Buffer, planned). `format.ts` builds the outgoing message text/layout shared by notifiers.
 7. **`lib/prisma.ts`** — shared Prisma client singleton, using the `@prisma/adapter-pg` driver adapter.
 
 Config (`config.ts`) is a single Zod-validated object built from `process.env` at import time and exported as `config`; the app exits on invalid env rather than failing later. Add new env vars to the schema there (and to the root `.env.example`).
 
-Prisma schema (`apps/api/prisma/schema.prisma`): `Product` (unique on `[store, externalId]`) has many `SentOffer` (per platform/channel send record). Generated client output is customized to `apps/api/generated/prisma` — import types from there (e.g. `../../generated/prisma/client.js`), not `@prisma/client`.
+Prisma schema (`apps/api/prisma/schema.prisma`): a `Niche` ("bot" theme: `keywords`, `titleFilter` regex) is linked many-to-many to `Channel`s (destination: `platform` + `target` chat_id/number, plus per-channel rules and optional bot token/Evolution instance) and to `Product`s (unique on `[store, externalId]`). `SentOffer` records each send with `channelId` (FK) and `target`. Niches and channels live in the DB, not env — edit them there (or extend the seed). Generated client output is customized to `apps/api/generated/prisma` — import types from there (e.g. `../../generated/prisma/client.js`), not `@prisma/client`.
 
 ## Notes
 

@@ -16,6 +16,55 @@ enum Store {
 enum Platform {
   TELEGRAM
   WHATSAPP
+  X
+  THREADS
+  BLUESKY
+  INSTAGRAM
+}
+
+/// Um "bot" temático (geek, tech, games...): define o que buscar e quais canais recebem.
+model Niche {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  /// Termos buscados nos marketplaces (ML/Amazon).
+  keywords    String[]
+  /// Regex case-insensitive aplicada ao título; null aceita qualquer título.
+  titleFilter String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  channels Channel[]
+  products Product[]
+
+  @@map("niches")
+}
+
+/// Destino de envio (grupo/canal) com suas próprias regras de filtro.
+model Channel {
+  id                String   @id @default(uuid())
+  name              String
+  platform          Platform
+  /// chat_id do Telegram, número/JID do WhatsApp ou id do canal no Buffer.
+  target            String
+  /// Bot diferente por canal; se vazio usa TELEGRAM_BOT_TOKEN.
+  telegramBotToken  String?
+  /// Instância da Evolution diferente por canal; se vazio usa EVOLUTION_INSTANCE.
+  evolutionInstance String?
+  minDiscount       Int      @default(0)
+  priceMin          Decimal? @db.Decimal(10, 2)
+  priceMax          Decimal? @db.Decimal(10, 2)
+  /// Lojas aceitas; vazio aceita todas.
+  stores            Store[]
+  dailyLimit        Int?
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  niches     Niche[]
+  sentOffers SentOffer[]
+
+  @@unique([platform, target])
+  @@map("channels")
 }
 
 model Product {
@@ -31,8 +80,11 @@ model Product {
   coupon           String?
   paymentMethod    String?
   isInternational  Boolean  @default(false)
+  /// De onde a oferta veio (ml-scraper, amazon-scraper, promobit, telegram:<canal>...).
+  source           String   @default("legacy")
   createdAt        DateTime @default(now())
 
+  niches     Niche[]
   sentOffers SentOffer[]
 
   @@unique([store, externalId])
@@ -43,10 +95,16 @@ model SentOffer {
   id        String   @id @default(uuid())
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Nulo só em envios anteriores aos canais no banco que o seed não conseguiu associar.
+  channelId String?
+  channel   Channel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
   platform  Platform
-  channelId String
+  /// Destino efetivo no momento do envio (chat_id/número), mantido para histórico.
+  target    String
   sentAt    DateTime @default(now())
 
   @@index([productId, platform, sentAt])
+  @@index([productId, channelId, sentAt])
+  @@index([channelId, sentAt])
   @@map("sent_offers")
 }

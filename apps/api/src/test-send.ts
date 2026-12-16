@@ -1,14 +1,27 @@
 import { prisma } from "./lib/prisma.js";
 import { dispatchOffer } from "./services/offer-dispatcher.js";
 
+/** `pnpm test-send [--niche <slug>]` — sem --niche, usa todos os nichos ativos (envia para todos os canais deles). */
+function nicheArg(): string | null {
+  const index = process.argv.indexOf("--niche");
+  return index >= 0 ? (process.argv[index + 1] ?? null) : null;
+}
+
 async function main(): Promise<void> {
+  const slug = nicheArg();
+  const niches = await prisma.niche.findMany({
+    where: slug ? { slug } : { active: true },
+    select: { id: true, slug: true },
+  });
+
+  if (niches.length === 0) {
+    throw new Error(slug ? `Nicho "${slug}" não encontrado` : "Nenhum nicho ativo — rode `pnpm db:seed`");
+  }
+
   const externalId = `TEST-${Date.now()}`;
 
-  const product = await prisma.product.upsert({
-    where: {
-      store_externalId: { store: "MERCADO_LIVRE", externalId },
-    },
-    create: {
+  const product = await prisma.product.create({
+    data: {
       externalId,
       store: "MERCADO_LIVRE",
       title: "Livro de Teste - Promoção Mock",
@@ -19,15 +32,17 @@ async function main(): Promise<void> {
       affiliateUrl: "https://mercadolivre.com.br/teste-promo",
       coupon: "HOJEVALEAPENA",
       paymentMethod: "no PIX",
+      source: "test-send",
+      niches: { connect: niches.map(({ id }) => ({ id })) },
     },
-    update: {},
+    include: { niches: { select: { id: true } } },
   });
 
-  console.log(`Produto mockado criado: ${product.id} (${externalId})`);
+  console.log(`Produto mockado criado: ${product.id} (${externalId}) nos nichos: ${niches.map((n) => n.slug).join(", ")}`);
 
-  await dispatchOffer(product);
+  const sent = await dispatchOffer(product);
 
-  console.log("Registro mantido no banco para inspeção.");
+  console.log(`${sent} envio(s). Registro mantido no banco para inspeção.`);
 }
 
 main()

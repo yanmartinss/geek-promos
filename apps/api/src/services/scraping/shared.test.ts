@@ -46,18 +46,31 @@ describe("computeDiscountPercent", () => {
 });
 
 describe("dedupeByExternalId", () => {
-  it("keeps only the first offer per externalId", () => {
-    const offer = (externalId: string, title: string): ScrapedOffer => ({
-      externalId,
-      store: "MERCADO_LIVRE",
-      title,
-      originalPrice: 100,
-      promotionalPrice: 80,
-      discountPercent: 20,
-      imageUrl: null,
-      affiliateUrl: "https://example.com",
-    });
+  const offer = (externalId: string, title: string, nicheSlugs = ["geek"], store: ScrapedOffer["store"] = "MERCADO_LIVRE"): ScrapedOffer => ({
+    externalId,
+    store,
+    title,
+    originalPrice: 100,
+    promotionalPrice: 80,
+    discountPercent: 20,
+    imageUrl: null,
+    affiliateUrl: "https://example.com",
+    source: "test",
+    nicheSlugs,
+  });
 
+  it("merges the niches of every duplicate into the kept offer", () => {
+    const [merged] = dedupeByExternalId([offer("A1", "first", ["geek"]), offer("A1", "second", ["tech", "geek"])]);
+
+    expect(merged!.title).toBe("first");
+    expect(merged!.nicheSlugs).toEqual(["geek", "tech"]);
+  });
+
+  it("treats the same externalId in different stores as different offers", () => {
+    expect(dedupeByExternalId([offer("X", "ml"), offer("X", "amz", ["geek"], "AMAZON")])).toHaveLength(2);
+  });
+
+  it("keeps only the first offer per externalId", () => {
     const deduped = dedupeByExternalId([offer("A1", "first"), offer("A1", "second"), offer("A2", "third")]);
 
     expect(deduped).toHaveLength(2);

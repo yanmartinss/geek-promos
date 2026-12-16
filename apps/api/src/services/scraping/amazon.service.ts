@@ -13,15 +13,19 @@ import {
   gotoWithRetry,
   hashString,
   jitter,
+  matchesTitleFilter,
   parsePrice,
   parseProxyUrl,
   randomUserAgent,
   shuffle,
   textOf,
+  type KeywordSearch,
   type ScrapedOffer,
 } from "./shared.js";
 
-export type { ScrapedOffer };
+export type { KeywordSearch, ScrapedOffer };
+
+const SOURCE = "amazon-scraper";
 
 const CARD_SELECTOR = 'div[data-component-type="s-search-result"]';
 const LINK_SELECTORS = ["h2 a.a-link-normal", "a.a-link-normal.s-line-clamp-2", "a.a-link-normal.s-no-outline"];
@@ -35,7 +39,7 @@ export function looksInternational(cardText: string): boolean {
   return INTERNATIONAL_MARKERS.test(cardText);
 }
 
-export async function getPromotionsFromAmazon(): Promise<ScrapedOffer[]> {
+export async function getPromotionsFromAmazon(searches: KeywordSearch[]): Promise<ScrapedOffer[]> {
   if (!config.amazon) {
     throw new Error("Amazon scraping chamado sem AMAZON_ASSOCIATE_TAG configurado");
   }
@@ -54,7 +58,7 @@ export async function getPromotionsFromAmazon(): Promise<ScrapedOffer[]> {
   const state = { blocked: false };
 
   try {
-    const batches = chunk(shuffle(config.scraper.keywords), config.scraper.batchSize);
+    const batches = chunk(shuffle(searches), config.scraper.batchSize);
 
     for (const [index, batch] of batches.entries()) {
       const queue = [...batch];
@@ -84,13 +88,14 @@ export async function getPromotionsFromAmazon(): Promise<ScrapedOffer[]> {
   return dedupeByExternalId(results);
 }
 
-async function runWorker(browser: Browser, queue: string[], results: ScrapedOffer[], state: { blocked: boolean }): Promise<void> {
+async function runWorker(browser: Browser, queue: KeywordSearch[], results: ScrapedOffer[], state: { blocked: boolean }): Promise<void> {
   while (queue.length > 0 && !state.blocked) {
-    const keyword = queue.shift();
-    if (!keyword) return;
+    const search = queue.shift();
+    if (!search) return;
+    const { keyword } = search;
 
     try {
-      const { offers, blocked } = await scrapeKeyword(browser, keyword);
+      const { offers, blocked } = await scrapeKeyword(browser, search);
       results.push(...offers);
       if (blocked) state.blocked = true;
     } catch (error) {
@@ -101,7 +106,8 @@ async function runWorker(browser: Browser, queue: string[], results: ScrapedOffe
   }
 }
 
-async function scrapeKeyword(browser: Browser, keyword: string): Promise<{ offers: ScrapedOffer[]; blocked: boolean }> {
+async function scrapeKeyword(browser: Browser, search: KeywordSearch): Promise<{ offers: ScrapedOffer[]; blocked: boolean }> {
+  const { keyword } = search;
   const page = await browser.newPage({ userAgent: randomUserAgent() });
   page.setDefaultTimeout(config.scraper.pageTimeoutMs);
 
@@ -138,12 +144,12 @@ async function scrapeKeyword(browser: Browser, keyword: string): Promise<{ offer
     const offers: ScrapedOffer[] = [];
 
     for (const card of cardHandles.slice(0, config.scraper.maxItemsPerKeyword)) {
-      const offer = await extractOfferFromCard(card).catch((error: unknown) => {
+      const offer = await extractOfferFromCard(card, search).catch((error: unknown) => {
         console.warn("⚠️  Card ignorado por erro de extração:", error);
         return null;
       });
 
-      if (offer && config.scraper.titleKeywordFilter.test(offer.title)) {
+      if (offer && matchesTitleFilter(search, offer.title)) {
         offers.push(offer);
       }
     }
@@ -154,7 +160,7 @@ async function scrapeKeyword(browser: Browser, keyword: string): Promise<{ offer
   }
 }
 
-async function extractOfferFromCard(card: ElementHandle): Promise<ScrapedOffer | null> {
+async function extractOfferFromCard(card: ElementHandle, search: KeywordSearch): Promise<ScrapedOffer | null> {
   const link = await firstMatch(card, LINK_SELECTORS);
   const rawHref = link ? await link.getAttribute("href") : null;
   if (!rawHref) return null;
@@ -191,6 +197,8 @@ async function extractOfferFromCard(card: ElementHandle): Promise<ScrapedOffer |
     imageUrl,
     affiliateUrl: externalId.startsWith("HASH-") ? wrapAffiliateLinkFallback(productUrl) : wrapAffiliateLink(externalId),
     isInternational: looksInternational(cardText),
+    source: SOURCE,
+    nicheSlugs: [search.nicheSlug],
   };
 }
 

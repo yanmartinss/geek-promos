@@ -4,13 +4,16 @@ import { z } from "zod";
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   TELEGRAM_BOT_TOKEN: z.string().min(1),
-  TELEGRAM_CHAT_ID: z.string().min(1),
+  /** Só usado pelo seed para criar o canal inicial — os destinos ficam na tabela "channels". */
+  TELEGRAM_CHAT_ID: z.string().optional(),
   EVOLUTION_API_URL: z.string().optional(),
   EVOLUTION_API_KEY: z.string().optional(),
   EVOLUTION_INSTANCE: z.string().optional(),
+  /** Só usado pelo seed para criar o canal inicial do WhatsApp. */
   EVOLUTION_WHATSAPP_ID: z.string().optional(),
   OFFER_DEDUP_DAYS: z.coerce.number().int().positive().default(7),
   MIN_DISCOUNT_PERCENT: z.coerce.number().nonnegative().default(20),
+  /** Defaults do nicho "geek" criado pelo seed — depois disso as palavras-chave vivem na tabela "niches". */
   SEARCH_KEYWORDS: z
     .string()
     .default(
@@ -63,18 +66,21 @@ export const config = {
   port: env.PORT,
   telegram: {
     botToken: env.TELEGRAM_BOT_TOKEN,
-    chatId: env.TELEGRAM_CHAT_ID,
   },
   evolution,
   offer: {
     dedupDays: env.OFFER_DEDUP_DAYS,
     minDiscountPercent: env.MIN_DISCOUNT_PERCENT,
   },
-  scraper: {
+  seedDefaults: {
     keywords: env.SEARCH_KEYWORDS.split(",")
       .map((keyword) => keyword.trim())
       .filter(Boolean),
-    titleKeywordFilter: new RegExp(env.TITLE_KEYWORD_FILTER, "i"),
+    titleFilter: env.TITLE_KEYWORD_FILTER,
+    telegramChatId: env.TELEGRAM_CHAT_ID ?? null,
+    whatsappId: env.EVOLUTION_WHATSAPP_ID ?? null,
+  },
+  scraper: {
     maxItemsPerKeyword: env.SCRAPER_MAX_ITEMS_PER_KEYWORD,
     maxItemsPerKeywordMercadoLivre: env.SCRAPER_MAX_ITEMS_PER_KEYWORD_ML,
     pageTimeoutMs: env.SCRAPER_PAGE_TIMEOUT_MS,
@@ -100,16 +106,15 @@ function resolveEvolutionConfig() {
   const url = env.EVOLUTION_API_URL;
   const apiKey = env.EVOLUTION_API_KEY;
   const instance = env.EVOLUTION_INSTANCE;
-  const whatsappId = env.EVOLUTION_WHATSAPP_ID;
 
-  if (!url || !apiKey || !instance || !whatsappId) {
+  if (!url || !apiKey || !instance) {
     console.warn(
       "⚠️  Evolution API não configurada — envio WhatsApp desabilitado",
     );
     return null;
   }
 
-  return { url, apiKey, instance, whatsappId };
+  return { url, apiKey, instance };
 }
 
 function resolveAmazonConfig() {
