@@ -62,7 +62,13 @@ export function classifyNiches(title: string, niches: Pick<Niche, "slug" | "titl
  * Achada por fonte sem nicho (Pechinchou): classificada pelo título em todos os nichos ativos.
  */
 export function withTitleNiches(foundBy: string[], title: string, niches: Pick<Niche, "slug" | "titleFilter">[]): string[] {
-  if (foundBy.length === 0) return classifyNiches(title, niches);
+  if (foundBy.length === 0) {
+    const classified = classifyNiches(title, niches);
+    // Livro que o filtro do geek reconheceu não vai para o geral, mesmo sem "livro" no título
+    return classified.some((slug) => CATCH_ALL_SKIPS.includes(slug))
+      ? classified.filter((slug) => slug !== CATCH_ALL_SLUG)
+      : classified;
+  }
   const skipsCatchAll = foundBy.some((slug) => CATCH_ALL_SKIPS.includes(slug));
   const catchAll = !skipsCatchAll && niches.some((niche) => niche.slug === CATCH_ALL_SLUG) ? [CATCH_ALL_SLUG] : [];
   return [...new Set([...foundBy, ...catchAll])];

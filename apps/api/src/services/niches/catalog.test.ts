@@ -63,6 +63,8 @@ describe("catalog classification", () => {
     expect(withTitleNiches(["geek"], "Dark Agnes e Outras Histórias", niches)).toEqual(["geek"]);
     expect(withTitleNiches([], "Livro Dark Agnes - Edição de Luxo", niches)).toEqual([]);
     expect(withTitleNiches([], "Air Fryer Mondial 4L", niches)).toEqual([CATCH_ALL_SLUG, "casa"]);
+    const withGeek = [...niches, { slug: "geek", titleFilter: "graphic novel" }];
+    expect(withTitleNiches([], "Mundo Sem Fim (Graphic novel)", withGeek)).toEqual(["geek"]);
   });
 
   it("an offer from a source without niche is classified by title, catch-all included", () => {
