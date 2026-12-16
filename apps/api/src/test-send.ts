@@ -48,7 +48,7 @@ async function main(): Promise<void> {
 
   console.log(`Produto mockado criado: ${product.id} (${externalId}) nos nichos: ${niches.map((n) => n.slug).join(", ")}`);
 
-  const sent = await dispatchOffer(product, { isLowestPrice: process.argv.includes("--lowest") });
+  const { sent } = await dispatchOffer(product, { isLowestPrice: process.argv.includes("--lowest") });
 
   console.log(`${sent} envio(s). Registro mantido no banco para inspeção.`);
 }
