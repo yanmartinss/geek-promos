@@ -54,8 +54,15 @@ describe("catalog classification", () => {
 
   it("an offer found by a niche keeps it and joins the catch-all, without title reclassification", () => {
     const niches = [{ slug: CATCH_ALL_SLUG, titleFilter: CATCH_ALL_FILTER }, ...catalog];
-    expect(withTitleNiches(["geek"], "Jogos Vorazes", niches)).toEqual(["geek", CATCH_ALL_SLUG]);
-    expect(withTitleNiches(["geek"], "Jogos Vorazes", catalog)).toEqual(["geek"]);
+    expect(withTitleNiches(["pet"], "Jogos Vorazes", niches)).toEqual(["pet", CATCH_ALL_SLUG]);
+    expect(withTitleNiches(["pet"], "Jogos Vorazes", catalog)).toEqual(["pet"]);
+  });
+
+  it("books found by the geek niche stay out of the catch-all (they have their own channel)", () => {
+    const niches = [{ slug: CATCH_ALL_SLUG, titleFilter: CATCH_ALL_FILTER }, ...catalog];
+    expect(withTitleNiches(["geek"], "Dark Agnes e Outras Histórias", niches)).toEqual(["geek"]);
+    expect(withTitleNiches([], "Livro Dark Agnes - Edição de Luxo", niches)).toEqual([]);
+    expect(withTitleNiches([], "Air Fryer Mondial 4L", niches)).toEqual([CATCH_ALL_SLUG, "casa"]);
   });
 
   it("an offer from a source without niche is classified by title, catch-all included", () => {

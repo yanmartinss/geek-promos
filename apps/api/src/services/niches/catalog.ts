@@ -14,9 +14,10 @@ export interface CatalogNiche {
   promobit: { slug: string; name: string }[];
 }
 
-/** Nicho que recebe toda oferta, de qualquer fonte — para um canal "ofertas do dia". */
+/** Nicho que recebe toda oferta, de qualquer fonte — para um canal "ofertas do dia"… */
 export const CATCH_ALL_SLUG = "geral";
-export const CATCH_ALL_FILTER = ".";
+/** …menos livros, que têm canal próprio: o que o nicho geek acha não entra no geral. */
+export const CATCH_ALL_SKIPS = ["geek"];
 
 export const NICHE_CATALOG: CatalogNiche[] = [
   {
@@ -194,6 +195,9 @@ export const BOOK_MARKERS = "\\b(?:livros?|edicao|vol\\.?\\s*\\d|volume|capa dur
  * ("placa de video" pega "Placa-de-Vídeo"), o título é comparado sem acento e títulos de livro
  * não casam (BOOK_MARKERS).
  */
+/** Filtro do "geral": qualquer título que não pareça livro (para fontes sem nicho, ex.: Pechinchou). */
+export const CATCH_ALL_FILTER = `^(?!.*${BOOK_MARKERS}).`;
+
 export function wordsToTitleFilter(words: string[]): string {
   const parts = words.map((word) => {
     const wholeWord = word.endsWith("!");

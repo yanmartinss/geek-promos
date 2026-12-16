@@ -1,7 +1,7 @@
 import type { Niche } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { compileTitleFilter, stripAccents, type KeywordSearch } from "../scraping/shared.js";
-import { CATCH_ALL_SLUG } from "./catalog.js";
+import { CATCH_ALL_SKIPS, CATCH_ALL_SLUG } from "./catalog.js";
 
 export async function loadActiveNiches(): Promise<Niche[]> {
   return prisma.niche.findMany({ where: { active: true }, orderBy: { createdAt: "asc" } });
@@ -57,12 +57,14 @@ export function classifyNiches(title: string, niches: Pick<Niche, "slug" | "titl
 
 /**
  * Nichos da oferta. Achada por um nicho (busca do geek, página "Livros" do Promobit): fica nele,
- * mais o "geral" se ativo — reclassificar pelo título erraria ("Jogos Vorazes" não é games).
+ * mais o "geral" se ativo (exceto o que o geek acha: livro tem canal próprio) — reclassificar
+ * pelo título erraria ("Jogos Vorazes" não é games).
  * Achada por fonte sem nicho (Pechinchou): classificada pelo título em todos os nichos ativos.
  */
 export function withTitleNiches(foundBy: string[], title: string, niches: Pick<Niche, "slug" | "titleFilter">[]): string[] {
   if (foundBy.length === 0) return classifyNiches(title, niches);
-  const catchAll = niches.some((niche) => niche.slug === CATCH_ALL_SLUG) ? [CATCH_ALL_SLUG] : [];
+  const skipsCatchAll = foundBy.some((slug) => CATCH_ALL_SKIPS.includes(slug));
+  const catchAll = !skipsCatchAll && niches.some((niche) => niche.slug === CATCH_ALL_SLUG) ? [CATCH_ALL_SLUG] : [];
   return [...new Set([...foundBy, ...catchAll])];
 }
 
