@@ -23,6 +23,14 @@ describe("wordsToTitleFilter", () => {
     expect(classifyNiches("Console PlayStation 5 Slim", games)).toEqual(["games"]);
   });
 
+  it("pet skips food and objects named after animals", () => {
+    const pet = catalog.filter((n) => n.slug === "pet");
+    expect(classifyNiches("Achocolatado Em Cápsula Nescafé Dolce Gusto Kopenhagen Língua De Gato 10 Cápsulas", pet)).toEqual([]);
+    expect(classifyNiches("Máquina de Cachorro-Quente Elétrica", pet)).toEqual([]);
+    expect(classifyNiches("Ração Golden Formula Gatos Castrados 10kg", pet)).toEqual(["pet"]);
+    expect(classifyNiches("Arranhador para Gato com Toca", pet)).toEqual(["pet"]);
+  });
+
   it("'!' only matches the whole word", () => {
     expect(filter(["pet!"], "Comedouro Pet Inox")).toBe(true);
     expect(filter(["pet!"], "Peteca de Praia")).toBe(false);

@@ -153,8 +153,10 @@ export const NICHE_CATALOG: CatalogNiche[] = [
     name: "Pet",
     words: [
       "pet!", "pets!", "cachorro", "cao!", "caes!", "gato!", "gatos!", "racao", "areia sanitaria", "coleira",
-      "peitoral", "petisco", "arranhador", "comedouro", "golden", "premier pet", "pedigree", "whiskas",
+      "peitoral", "petisco", "arranhador", "comedouro", "golden formula", "premier pet", "pedigree", "whiskas",
     ],
+    // Nomes de comida/objeto com bicho no meio: chocolate "língua de gato", "cachorro-quente", "garrafa pet".
+    exclude: ["lingua de gato", "linguas de gato", "cachorro quente", "cachorros quentes", "garrafa pet", "garrafas pet"],
     promobit: [{ slug: "petshop", name: "Pet Shop" }],
   },
   {
