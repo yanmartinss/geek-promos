@@ -7,6 +7,18 @@ import { countSentInLastDay, isOfferAlreadySent, recordSentOffer } from "./offer
 import { CATCH_ALL_SLUG } from "./niches/catalog.js";
 import { rejectReason, specificChannelOnSamePlatform } from "./routing/channel-filter.js";
 
+/** Guarda a falha para o painel — nunca derruba o envio se o próprio registro falhar. */
+async function recordFailure(productId: string, channel: Pick<Channel, "id" | "name">, error: unknown): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error);
+  try {
+    await prisma.dispatchFailure.create({
+      data: { productId, channelId: channel.id, channelName: channel.name, error: message.slice(0, 500) },
+    });
+  } catch (dbError) {
+    console.error("❌ Falha ao registrar erro de envio:", dbError);
+  }
+}
+
 export type ProductWithNiches = Product & { niches: Pick<Niche, "id">[] };
 
 /** Canais ativos ligados a pelo menos um dos nichos da oferta. */
@@ -65,7 +77,10 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
     }
 
     const notifier = notifierForChannel(channel);
-    if (!notifier) continue;
+    if (!notifier) {
+      await recordFailure(product.id, channel, "Canal sem configuração de envio (token/chave ausente ou rede sem suporte)");
+      continue;
+    }
 
     try {
       await notifier.send(product, context);
@@ -74,6 +89,7 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
       console.log(`✅ [${channel.name}] Oferta enviada: ${product.title}`);
     } catch (error) {
       console.error(`❌ [${channel.name}] Falha ao enviar oferta ${product.title}:`, error);
+      await recordFailure(product.id, channel, error);
     }
   }
 

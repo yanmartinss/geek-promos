@@ -89,6 +89,7 @@ export async function checkPromotionsJob() {
   }
 
   const stats: RoundStats = { offers: 0, sent: 0, withoutChannel: new Map() };
+  const run = await prisma.jobRun.create({ data: {} });
   let queue: Promise<void> = Promise.resolve();
 
   await Promise.all(
@@ -113,6 +114,16 @@ export async function checkPromotionsJob() {
       await queue;
     }),
   );
+
+  await prisma.jobRun.update({
+    where: { id: run.id },
+    data: {
+      finishedAt: new Date(),
+      offers: stats.offers,
+      sent: stats.sent,
+      idle: Object.fromEntries(stats.withoutChannel),
+    },
+  });
 
   const idle = [...stats.withoutChannel.entries()].map(([slug, count]) => `${slug} ${count}`).join(", ");
   console.log(

@@ -1,9 +1,14 @@
 import cron from "node-cron";
 import { checkPromotionsJob } from "../jobs/check-promotion.job.js";
 
-export function startScheduler() {
-  let isRunning = false;
+let isRunning = false;
 
+/** Para o painel mostrar "rodando agora". */
+export function isJobRunning(): boolean {
+  return isRunning;
+}
+
+export function startScheduler() {
   cron.schedule("*/10 * * * *", async () => {
     if (isRunning) {
       console.warn("⏳ checkPromotionsJob ainda em execução, pulando este tick do cron.");

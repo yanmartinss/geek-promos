@@ -53,6 +53,7 @@ const envSchema = z.object({
   SHOPEE_API_SECRET: optionalString,
   ALIEXPRESS_AFF_SHORT_KEY: optionalString,
   BUFFER_API_KEY: optionalString,
+  DASHBOARD_PASSWORD: optionalString,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -78,6 +79,8 @@ export const config = {
   evolution,
   /** Chave padrão do Buffer (X/Threads/Bluesky); cada canal pode ter a sua em channels.bufferApiKey. */
   buffer: { apiKey: env.BUFFER_API_KEY ?? null },
+  /** Senha do painel (/painel); sem ela o painel fica aberto — ok só em localhost. */
+  dashboard: { password: env.DASHBOARD_PASSWORD ?? null },
   offer: {
     dedupDays: env.OFFER_DEDUP_DAYS,
     minDiscountPercent: env.MIN_DISCOUNT_PERCENT,

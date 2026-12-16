@@ -97,6 +97,7 @@ model Channel {
 
   niches     Niche[]
   sentOffers SentOffer[]
+  failures   DispatchFailure[]
 
   @@unique([platform, target])
   @@map("channels")
@@ -123,6 +124,7 @@ model Product {
 
   niches       Niche[]
   sentOffers   SentOffer[]
+  failures     DispatchFailure[]
   priceHistory PriceHistory[]
 
   @@unique([store, externalId])
@@ -157,4 +159,35 @@ model PriceHistory {
 
   @@index([productId, recordedAt])
   @@map("price_history")
+}
+
+/// Envio que deu erro (rede recusou, bot sem admin, canal sem chave…) — mostrado no painel.
+model DispatchFailure {
+  id          String   @id @default(uuid())
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  channelId   String?
+  channel     Channel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  /// Nome do canal no momento da falha (o canal pode ser apagado depois).
+  channelName String
+  error       String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("dispatch_failures")
+}
+
+/// Uma rodada do job (a cada 10 min) — resumo para o painel.
+model JobRun {
+  id         String    @id @default(uuid())
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  offers     Int       @default(0)
+  sent       Int       @default(0)
+  /// Ofertas guardadas sem canal, por nicho: { "moda": 3 }.
+  idle       Json?
+  error      String?
+
+  @@index([startedAt])
+  @@map("job_runs")
 }
