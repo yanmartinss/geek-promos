@@ -13,6 +13,7 @@
     "check-promotions": "tsx src/run-check-promotions.ts",
     "ml:oauth": "tsx src/scripts/ml-oauth-setup.ts",
     "db:seed": "tsx src/scripts/seed.ts",
+    "channels": "tsx src/scripts/channels.ts",
     "test": "vitest run",
     "codegen": "playwright codegen",
     "typecheck": "tsc --noEmit",

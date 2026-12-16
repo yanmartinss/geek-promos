@@ -52,6 +52,7 @@ const envSchema = z.object({
   SHOPEE_API_APP_ID: optionalString,
   SHOPEE_API_SECRET: optionalString,
   ALIEXPRESS_AFF_SHORT_KEY: optionalString,
+  BUFFER_API_KEY: optionalString,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -75,6 +76,8 @@ export const config = {
     botToken: env.TELEGRAM_BOT_TOKEN,
   },
   evolution,
+  /** Chave padrão do Buffer (X/Threads/Bluesky); cada canal pode ter a sua em channels.bufferApiKey. */
+  buffer: { apiKey: env.BUFFER_API_KEY ?? null },
   offer: {
     dedupDays: env.OFFER_DEDUP_DAYS,
     minDiscountPercent: env.MIN_DISCOUNT_PERCENT,

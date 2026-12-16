@@ -80,6 +80,8 @@ model Channel {
   telegramBotToken  String?
   /// Instância da Evolution diferente por canal; se vazio usa EVOLUTION_INSTANCE.
   evolutionInstance String?
+  /// Chave de API do Buffer (X/Threads/Bluesky); se vazio usa BUFFER_API_KEY. Permite juntar várias contas grátis.
+  bufferApiKey      String?
   minDiscount       Int      @default(0)
   /// Nota mínima da oferta (0–100, ver services/offers/score.ts).
   minScore          Int      @default(0)

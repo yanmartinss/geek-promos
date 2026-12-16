@@ -79,3 +79,47 @@ export function needsLinkButton(offer: Offer): boolean {
 export function formatWhatsAppCaption(offer: Offer, context: OfferContext = NO_CONTEXT): string {
   return buildCaption(offer, { ...context, includeLink: true });
 }
+
+/** Plataformas de texto curto (publicadas via Buffer). */
+export type SocialPlatform = "X" | "THREADS" | "BLUESKY";
+
+/** Limite de caracteres e quanto o link conta (no X, qualquer link conta 23; nos outros, o tamanho real). */
+const SOCIAL_LIMITS: Record<SocialPlatform, { limit: number; linkLength: number | null }> = {
+  X: { limit: 280, linkLength: 23 },
+  BLUESKY: { limit: 300, linkLength: null },
+  THREADS: { limit: 500, linkLength: null },
+};
+
+/** Folga para emoji, que conta como 2 em algumas redes. */
+const EMOJI_SLACK = 6;
+
+function charLength(text: string): number {
+  return [...text].length;
+}
+
+/**
+ * Texto curto para X/Threads/Bluesky (portado do `texto-redes.ts` do pega-oferta): título (cortado
+ * com "…" se preciso), preço/desconto/cupom, selo de menor preço e o link inteiro no fim.
+ * Devolve null se nem com o título mínimo cabe — acontece com links enormes (ex.: rastreio do ML)
+ * em redes que contam o link inteiro.
+ */
+export function formatSocialText(offer: Offer, platform: SocialPlatform, context: OfferContext = NO_CONTEXT): string | null {
+  const { limit, linkLength } = SOCIAL_LIMITS[platform];
+  const link = offer.affiliateUrl;
+
+  const coupon = offer.coupon ? ` · cupom ${offer.coupon}` : "";
+  const discount = Math.round(Number(offer.discountPercent));
+  // toLocaleString usa espaço não separável (U+00A0) depois do "R$"; nas redes vai espaço comum
+  const price = formatPriceCompact(offer.promotionalPrice).replace(/ /g, " ");
+  const priceLine = `💰 ${price}${discount > 0 ? ` (-${discount}%)` : ""}${coupon}`;
+  const rest = `\n${priceLine}${context.isLowestPrice ? `\n${LOWEST_PRICE_LINE}` : ""}\n🛒 `;
+
+  const titleSpace = limit - (linkLength ?? charLength(link)) - charLength(rest) - charLength("🔥 ") - EMOJI_SLACK;
+  const MIN_TITLE = 10;
+  if (titleSpace < MIN_TITLE) return null;
+
+  const title =
+    charLength(offer.title) > titleSpace ? `${[...offer.title].slice(0, titleSpace - 1).join("").trim()}…` : offer.title;
+
+  return `🔥 ${title}${rest}${link}`;
+}
