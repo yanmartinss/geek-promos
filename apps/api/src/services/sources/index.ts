@@ -4,7 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { toAffiliateLink } from "../affiliate/index.js";
 import { withTitleNiches } from "../niches/niche-repository.js";
 import type { ScrapedOffer } from "../scraping/shared.js";
-import { collectSource, findProductImage, SourceError } from "./collectors.js";
+import { collectSource, findProductImage, SourceError, startPromobitRound } from "./collectors.js";
 import { normalizeOffer } from "./normalize-offer.js";
 import { pickSourcesForRound } from "./schedule.js";
 
@@ -55,6 +55,7 @@ export async function collectFromSources(activeNiches: Niche[]): Promise<Scraped
     orderBy: { createdAt: "asc" },
   });
   const sources = pickSourcesForRound(candidates, new Date());
+  startPromobitRound();
 
   const offers: ScrapedOffer[] = [];
   const minDiscountPercent = config.offer.minDiscountPercent;

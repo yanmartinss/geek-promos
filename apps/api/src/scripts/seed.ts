@@ -34,11 +34,11 @@ const NICHES: NicheSeed[] = [
   // Catálogo de nichos: ativos, mas sem canal só guardam as ofertas (histórico de preço) e as
   // páginas deles no Promobit ficam paradas. Para "ligar" um nicho, crie o canal:
   // pnpm channels add --platform TELEGRAM --target <chat_id> --niche pet --bot-token <token>
-  // Sem palavras-chave: a busca no ML/Amazon fica só no geek (o ML bloqueia buscas demais).
+  // Poucas palavras-chave (só tech/celulares): cada busca alonga a rodada e o ML bloqueia buscas demais.
   ...NICHE_CATALOG.map((niche) => ({
     slug: niche.slug,
     name: niche.name,
-    keywords: [],
+    keywords: niche.keywords ?? [],
     titleFilter: wordsToTitleFilter(niche.words),
     active: true,
   })),

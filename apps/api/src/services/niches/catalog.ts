@@ -10,6 +10,11 @@ export interface CatalogNiche {
   slug: string;
   name: string;
   words: string[];
+  /**
+   * Buscas na Amazon/ML (poucas: cada uma alonga a rodada e o ML bloqueia busca demais). Só para
+   * nichos cujas páginas do Promobit não bastam.
+   */
+  keywords?: string[];
   /** Slugs de categoria do Promobit (promobit.com.br/promocoes/<slug>/). */
   promobit: { slug: string; name: string }[];
 }
@@ -31,6 +36,7 @@ export const NICHE_CATALOG: CatalogNiche[] = [
       "filtro de linha", "alexa", "echo dot", "projetor", "camera", "drone", "pendrive", "cartao de memoria",
       "water cooler", "gabinete", "fonte atx", "nobreak", "airpods", "jbl",
     ],
+    keywords: ["ssd", "monitor gamer", "fone bluetooth", "smartwatch", "headset gamer"],
     promobit: [
       { slug: "informatica", name: "Informática" },
       { slug: "eletronicos-audio-e-video", name: "Eletrônicos, Áudio e Vídeo" },
@@ -43,6 +49,7 @@ export const NICHE_CATALOG: CatalogNiche[] = [
       "celular", "smartphone", "iphone", "galaxy", "motorola", "moto g", "xiaomi", "redmi", "poco!",
       "realme", "capinha", "capa para celular", "pelicula",
     ],
+    keywords: ["smartphone"],
     promobit: [{ slug: "smartphones-tablets-e-telefones", name: "Celulares e Tablets" }],
   },
   {

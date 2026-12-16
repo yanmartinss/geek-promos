@@ -39,15 +39,29 @@ export interface CollectOptions {
 // ---------- Promobit ----------
 
 /**
- * O Promobit bloqueia (HTTP 429) quem abre muitos links seguidos: uma consulta por vez, com
- * pausa curta; se ele bloquear, descansa 15 min antes de tentar de novo.
+ * O Promobit bloqueia (HTTP 429) o IP que abre muitos links /Redirect/to seguidos — e insistir
+ * mantém o bloqueio. Então: uma consulta por vez com 3 s de pausa, no máximo 10 por rodada (somando
+ * todas as páginas), e depois de um bloqueio o Promobit inteiro fica 2 h sem ser acessado.
  */
-const PROMOBIT_LOOKUP_PAUSE_MS = 1200;
-const PROMOBIT_BLOCK_COOLDOWN_MS = 15 * 60_000;
+const PROMOBIT_LOOKUP_PAUSE_MS = 3000;
+export const PROMOBIT_BLOCK_COOLDOWN_MS = 2 * 60 * 60_000;
+export const PROMOBIT_LOOKUPS_PER_ROUND = 10;
 let promobitBlockedUntil = 0;
+let promobitLookupsLeft = PROMOBIT_LOOKUPS_PER_ROUND;
+
+/** Chamado no começo de cada rodada: renova a cota de consultas ao Promobit. */
+export function startPromobitRound(): void {
+  promobitLookupsLeft = PROMOBIT_LOOKUPS_PER_ROUND;
+}
+
+function promobitPausedMessage(): string {
+  const until = new Date(promobitBlockedUntil).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  return `Promobit em pausa por bloqueio até ${until}`;
+}
 
 async function promobitStoreLink(offerId: number): Promise<string | null | "blocked"> {
   if (Date.now() < promobitBlockedUntil) return "blocked";
+  promobitLookupsLeft--;
   try {
     const { status, text } = await fetchText(`https://www.promobit.com.br/Redirect/to/${offerId}/`);
     if (status === 429 || status === 403) {
@@ -63,6 +77,9 @@ async function promobitStoreLink(offerId: number): Promise<string | null | "bloc
 }
 
 async function collectPromobit(source: Source, { isSeen, minDiscountPercent }: CollectOptions): Promise<CollectResult> {
+  // Em pausa: nem abre a lista, para o bloqueio expirar
+  if (Date.now() < promobitBlockedUntil) return { offers: [], warning: promobitPausedMessage() };
+
   const { status, text } = await fetchText(source.url);
   if (status >= 400) throw new SourceError(`Promobit respondeu HTTP ${status}`);
 
@@ -79,9 +96,12 @@ async function collectPromobit(source: Source, { isSeen, minDiscountPercent }: C
       continue;
     }
 
+    if (promobitLookupsLeft <= 0) {
+      return { offers, warning: "cota de consultas ao Promobit da rodada usada — o resto entra numa próxima" };
+    }
     const link = await promobitStoreLink(offerId);
     if (link === "blocked") {
-      return { offers, warning: "Promobit limitou os acessos — o resto entra numa próxima rodada" };
+      return { offers, warning: `Promobit bloqueou os acessos — ${promobitPausedMessage().toLowerCase()}` };
     }
     offers.push({ ...listing, urls: link ? [link] : [] });
   }
