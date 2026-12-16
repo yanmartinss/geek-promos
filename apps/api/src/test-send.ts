@@ -43,7 +43,7 @@ async function main(): Promise<void> {
       score: 100,
       niches: { connect: niches.map(({ id }) => ({ id })) },
     },
-    include: { niches: { select: { id: true } } },
+    include: { niches: { select: { id: true, slug: true } } },
   });
 
   console.log(`Produto mockado criado: ${product.id} (${externalId}) nos nichos: ${niches.map((n) => n.slug).join(", ")}`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { rejectReason as rejectWith, specificChannelOnSamePlatform, type ChannelRules, type FilterableProduct, type FilterContext } from "./channel-filter.js";
+import { nicheTitleFilterReason, rejectReason as rejectWith, specificChannelOnSamePlatform, type ChannelRules, type FilterableProduct, type FilterContext } from "./channel-filter.js";
 
 const rejectReason = (product: FilterableProduct, channel: ChannelRules, context: FilterContext = { isLowestPrice: false }) =>
   rejectWith(product, channel, context);
@@ -80,5 +80,25 @@ describe("specificChannelOnSamePlatform", () => {
   it("never applies to Telegram, where repeating across channels is fine", () => {
     const geral = ch("Achadinhos", "TELEGRAM", ["geral"]);
     expect(specificChannelOnSamePlatform(geral, [geral, ch("Tech", "TELEGRAM", ["tech"])], "geral")).toBeNull();
+  });
+});
+
+describe("nicheTitleFilterReason", () => {
+  const filters = { games: "\\bconsole|\\bcontrole|\\bdualsense" };
+  const techChannel = ["tech", "games"];
+
+  it("an offer from a niche without a channel filter always passes", () => {
+    expect(nicheTitleFilterReason("SSD Kingston 1TB", ["tech"], techChannel, filters)).toBeNull();
+    expect(nicheTitleFilterReason("Jogo Mario Kart", ["tech", "games"], techChannel, filters)).toBeNull();
+  });
+
+  it("an offer reaching the channel only through a filtered niche must match", () => {
+    expect(nicheTitleFilterReason("Console PlayStation 5 Slim", ["games"], techChannel, filters)).toBeNull();
+    expect(nicheTitleFilterReason("Controle Sem Fio DualSense", ["games"], techChannel, filters)).toBeNull();
+    expect(nicheTitleFilterReason("Jogo Ghost of Yōtei - PS5", ["games"], techChannel, filters)).toMatch(/games/);
+  });
+
+  it("no filters, no effect", () => {
+    expect(nicheTitleFilterReason("Jogo Ghost of Yotei", ["games"], techChannel, null)).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import { hasOwnTag } from "./affiliate/tags.js";
 import { notifierForChannel, type OfferContext } from "./notifiers/index.js";
 import { countSentInLastDay, isOfferAlreadySent, recordSentOffer } from "./offers/offer-repository.js";
 import { CATCH_ALL_SLUG } from "./niches/catalog.js";
-import { rejectReason, specificChannelOnSamePlatform } from "./routing/channel-filter.js";
+import { nicheTitleFilterReason, rejectReason, specificChannelOnSamePlatform } from "./routing/channel-filter.js";
 
 /** Guarda a falha para o painel — nunca derruba o envio se o próprio registro falhar. */
 async function recordFailure(productId: string, channel: Pick<Channel, "id" | "name">, error: unknown): Promise<void> {
@@ -19,7 +19,7 @@ async function recordFailure(productId: string, channel: Pick<Channel, "id" | "n
   }
 }
 
-export type ProductWithNiches = Product & { niches: Pick<Niche, "id">[] };
+export type ProductWithNiches = Product & { niches: Pick<Niche, "id" | "slug">[] };
 
 /** Canais ativos ligados a pelo menos um dos nichos da oferta. */
 type ChannelWithNiches = Channel & { niches: { slug: string }[] };
@@ -60,7 +60,14 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
 
   for (const channel of channels) {
     const specific = specificChannelOnSamePlatform(channel, channels, CATCH_ALL_SLUG);
-    const reason = specific ? `Vai pelo canal do nicho: ${specific}` : rejectReason(product, channel, context);
+    const reason = specific
+      ? `Vai pelo canal do nicho: ${specific}`
+      : (nicheTitleFilterReason(
+          product.title,
+          product.niches.map((niche) => niche.slug),
+          channel.niches.map((niche) => niche.slug),
+          channel.nicheTitleFilters,
+        ) ?? rejectReason(product, channel, context));
     if (reason) {
       console.log(`🚫 [${channel.name}] ${product.title} — ${reason}`);
       continue;

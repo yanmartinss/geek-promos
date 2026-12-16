@@ -92,6 +92,9 @@ model Channel {
   /// Lojas aceitas; vazio aceita todas.
   stores            Store[]
   dailyLimit        Int?
+  /// Filtro de título por nicho, só neste canal: { "games": "regex" } — ofertas que chegam só por
+  /// esse nicho precisam casar o título (ex.: Tech Promos recebe de games só consoles e controles).
+  nicheTitleFilters Json?
   active            Boolean  @default(true)
   createdAt         DateTime @default(now())
 

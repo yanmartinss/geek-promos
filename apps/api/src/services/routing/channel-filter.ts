@@ -1,3 +1,4 @@
+import { compileTitleFilter, stripAccents } from "../scraping/shared.js";
 import type { Channel, Product } from "../../../generated/prisma/client.js";
 
 export type ChannelRules = Pick<Channel, "minDiscount" | "minScore" | "onlyLowestPrice" | "priceMin" | "priceMax" | "stores">;
@@ -65,4 +66,33 @@ export function specificChannelOnSamePlatform(
 
   const specific = candidates.find((c) => c.id !== channel.id && c.platform === channel.platform && !isCatchAllOnly(c));
   return specific?.name ?? null;
+}
+
+/**
+ * Filtro de título por nicho, próprio do canal (`Channel.nicheTitleFilters`, ex.: { games: "..." }).
+ * Olha os nichos que a oferta tem em comum com o canal: se algum deles não tem filtro no canal, a
+ * oferta passa (ex.: um SSD do nicho tech no Tech Promos); se todos têm, o título precisa casar
+ * com pelo menos um (ex.: do nicho games, só consoles e controles).
+ */
+export function nicheTitleFilterReason(
+  title: string,
+  productNiches: string[],
+  channelNiches: string[],
+  filters: unknown,
+): string | null {
+  if (!filters || typeof filters !== "object") return null;
+  const byNiche = filters as Record<string, unknown>;
+
+  const shared = productNiches.filter((slug) => channelNiches.includes(slug));
+  if (shared.length === 0 || shared.some((slug) => typeof byNiche[slug] !== "string")) return null;
+
+  const plainTitle = stripAccents(title);
+  const matches = shared.some((slug) => {
+    try {
+      return compileTitleFilter(byNiche[slug] as string).test(plainTitle);
+    } catch {
+      return false;
+    }
+  });
+  return matches ? null : `Fora do filtro do canal para ${shared.join(", ")}`;
 }

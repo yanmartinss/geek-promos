@@ -61,6 +61,7 @@ async function list(): Promise<void> {
       channel.dailyLimit !== null ? `máx ${channel.dailyLimit}/dia` : "",
       channel.telegramBotToken ? `bot ${mask(channel.telegramBotToken)}` : "",
       channel.bufferApiKey ? `buffer ${mask(channel.bufferApiKey)}` : "",
+      channel.nicheTitleFilters ? `filtro de título em: ${Object.keys(channel.nicheTitleFilters as object).join(", ")}` : "",
     ].filter(Boolean);
     console.log(
       `  ${channel.active ? "🟢" : "⚪"} ${channel.name} — ${channel.platform} ${channel.target} — nichos: ` +
