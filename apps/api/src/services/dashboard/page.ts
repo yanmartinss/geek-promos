@@ -66,6 +66,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   .fail { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
   .fail:first-child { border-top: 0; }
   .fail .err { color: var(--bad); font-size: 13px; grid-column: 1 / -1; }
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .pager button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 4px 12px; border-radius: 8px; cursor: pointer; }
+  .pager button:disabled { opacity: .4; cursor: default; }
   .empty-state { padding: 28px; text-align: center; color: var(--muted); }
   footer { margin-top: 32px; color: var(--muted); font-size: 12px; text-align: center; }
   @media (max-width: 560px) { .row { grid-template-columns: 44px 1fr; } .thumb { width: 44px; height: 44px; } .when { grid-column: 2; text-align: left; } .when b { display: inline; margin-right: 6px; } }
@@ -83,6 +86,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
   <h2>Enviados <small id="sends-label"></small> <span class="filter" id="filter"></span></h2>
   <div class="list" id="sends"></div>
+  <div class="pager" id="pager"></div>
 
   <h2>Falhas <small>erros de envio (rede recusou, bot sem admin…)</small></h2>
   <div class="list" id="failures"></div>
@@ -90,7 +94,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   <footer id="footer"></footer>
 </main>
 <script>
-  const state = { channelId: new URLSearchParams(location.search).get("canal") || "", data: null };
+  const params = new URLSearchParams(location.search);
+  const state = { channelId: params.get("canal") || "", page: Math.max(1, parseInt(params.get("pagina"), 10) || 1), data: null };
   const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const STORES = { AMAZON: "Amazon", MERCADO_LIVRE: "Mercado Livre", SHOPEE: "Shopee", ALIEXPRESS: "AliExpress" };
 
@@ -189,6 +194,21 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       ]);
     });
     document.getElementById("sends").replaceChildren(...(rows.length ? rows : [el("div", { class: "empty-state", text: "Nada enviado ainda." })]));
+    renderPager(data.sendsPage);
+  }
+
+  function renderPager(info) {
+    const pager = document.getElementById("pager");
+    if (info.pages <= 1) return pager.replaceChildren();
+    const first = (info.page - 1) * info.pageSize + 1;
+    const last = Math.min(info.page * info.pageSize, info.total);
+    pager.replaceChildren(
+      el("button", { text: "« primeira", disabled: info.page <= 1, onclick: () => goTo(1) }),
+      el("button", { text: "‹ anterior", disabled: info.page <= 1, onclick: () => goTo(info.page - 1) }),
+      el("span", { text: "Página " + info.page + " de " + info.pages + " · " + first + "–" + last + " de " + info.total }),
+      el("button", { text: "próxima ›", disabled: info.page >= info.pages, onclick: () => goTo(info.page + 1) }),
+      el("button", { text: "última »", disabled: info.page >= info.pages, onclick: () => goTo(info.pages) }),
+    );
   }
 
   function renderFailures(data) {
@@ -212,19 +232,40 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     document.getElementById("footer").textContent = "Atualizado às " + new Date(data.now).toLocaleTimeString("pt-BR") + " · atualiza sozinho a cada minuto";
   }
 
+  function syncUrl() {
+    const url = new URL(location.href);
+    if (state.channelId) url.searchParams.set("canal", state.channelId); else url.searchParams.delete("canal");
+    if (state.page > 1) url.searchParams.set("pagina", String(state.page)); else url.searchParams.delete("pagina");
+    history.replaceState(null, "", url);
+  }
+
   function select(channelId) {
     state.channelId = channelId;
-    const url = new URL(location.href);
-    if (channelId) url.searchParams.set("canal", channelId); else url.searchParams.delete("canal");
-    history.replaceState(null, "", url);
+    state.page = 1;
+    syncUrl();
     load();
+  }
+
+  async function goTo(page) {
+    state.page = page;
+    syncUrl();
+    await load();
+    document.getElementById("sends").scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
   async function load() {
     try {
-      const response = await fetch("api/painel" + (state.channelId ? "?canal=" + encodeURIComponent(state.channelId) : ""), { cache: "no-store" });
+      const query = new URLSearchParams();
+      if (state.channelId) query.set("canal", state.channelId);
+      if (state.page > 1) query.set("pagina", String(state.page));
+      const qs = query.toString();
+      const response = await fetch("api/painel" + (qs ? "?" + qs : ""), { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       state.data = await response.json();
+      if (state.data.sendsPage.page !== state.page) {
+        state.page = state.data.sendsPage.page;
+        syncUrl();
+      }
       render();
     } catch (error) {
       document.getElementById("status").replaceChildren(pill("bad", "Bot:", "sem resposta (" + error.message + ")"));

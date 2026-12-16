@@ -4,7 +4,7 @@ import { Router, type RequestHandler } from "express";
 
 import { config } from "../../config.js";
 import { isJobRunning } from "../../scheduler/cron.js";
-import { loadDashboard } from "./dashboard-data.js";
+import { loadDashboard, parsePage } from "./dashboard-data.js";
 import { DASHBOARD_HTML } from "./page.js";
 
 function sameSecret(a: string, b: string): boolean {
@@ -36,7 +36,8 @@ export function dashboardRouter(): Router {
   router.get("/api/painel", async (req, res) => {
     try {
       const channelId = typeof req.query.canal === "string" && req.query.canal ? req.query.canal : undefined;
-      res.set("Cache-Control", "no-store").json(await loadDashboard({ running: isJobRunning(), channelId }));
+      const page = parsePage(req.query.pagina);
+      res.set("Cache-Control", "no-store").json(await loadDashboard({ running: isJobRunning(), channelId, page }));
     } catch (error) {
       console.error("❌ Falha ao montar o painel:", error);
       res.status(500).json({ error: "Falha ao carregar os dados" });

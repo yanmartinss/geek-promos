@@ -2,6 +2,14 @@ import { prisma } from "../../lib/prisma.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CRON_INTERVAL_MIN = 10;
+/** Envios por página na lista "Enviados". */
+export const SENDS_PAGE_SIZE = 20;
+
+/** Página pedida na query (`?pagina=`): inteiro ≥ 1; qualquer outra coisa vira 1. */
+export function parsePage(raw: unknown): number {
+  const page = typeof raw === "string" ? Number.parseInt(raw, 10) : NaN;
+  return Number.isFinite(page) && page >= 1 ? page : 1;
+}
 
 /** Próximo horário múltiplo de 10 min (o cron roda em *\/10). */
 export function nextCronTick(now: Date): Date {
@@ -43,14 +51,22 @@ export interface DashboardData {
     imageUrl: string | null;
     url: string;
   }[];
+  sendsPage: { page: number; pageSize: number; total: number; pages: number };
   failures: { createdAt: string; channelId: string | null; channelName: string; title: string | null; error: string }[];
 }
 
-/** Tudo que o painel mostra, numa consulta só. `channelId` filtra envios e falhas. */
-export async function loadDashboard(options: { running: boolean; channelId?: string | undefined }): Promise<DashboardData> {
+/** Tudo que o painel mostra, numa consulta só. `channelId` filtra envios e falhas; `page` pagina os envios. */
+export async function loadDashboard(options: {
+  running: boolean;
+  channelId?: string | undefined;
+  page?: number | undefined;
+}): Promise<DashboardData> {
   const now = new Date();
   const since = new Date(now.getTime() - DAY_MS);
   const byChannel = options.channelId ? { channelId: options.channelId } : {};
+  const totalSends = await prisma.sentOffer.count({ where: byChannel });
+  const pages = Math.max(1, Math.ceil(totalSends / SENDS_PAGE_SIZE));
+  const page = Math.min(options.page ?? 1, pages);
 
   const [lastRun, channels, sentCounts, failureCounts, lastSent, sends, failures] = await Promise.all([
     prisma.jobRun.findFirst({ orderBy: { startedAt: "desc" } }),
@@ -61,7 +77,8 @@ export async function loadDashboard(options: { running: boolean; channelId?: str
     prisma.sentOffer.findMany({
       where: byChannel,
       orderBy: { sentAt: "desc" },
-      take: 80,
+      skip: (page - 1) * SENDS_PAGE_SIZE,
+      take: SENDS_PAGE_SIZE,
       include: { product: true, channel: { select: { name: true } } },
     }),
     prisma.dispatchFailure.findMany({
@@ -115,6 +132,7 @@ export async function loadDashboard(options: { running: boolean; channelId?: str
       imageUrl: /^https:\/\//i.test(send.product.imageUrl ?? "") ? send.product.imageUrl : null,
       url: send.product.affiliateUrl,
     })),
+    sendsPage: { page, pageSize: SENDS_PAGE_SIZE, total: totalSends, pages },
     failures: failures.map((failure) => ({
       createdAt: failure.createdAt.toISOString(),
       channelId: failure.channelId,
