@@ -4,16 +4,20 @@ import { prisma } from "../lib/prisma.js";
 import { hasOwnTag } from "./affiliate/tags.js";
 import { notifierForChannel, type OfferContext } from "./notifiers/index.js";
 import { countSentInLastDay, isOfferAlreadySent, recordSentOffer } from "./offers/offer-repository.js";
-import { rejectReason } from "./routing/channel-filter.js";
+import { CATCH_ALL_SLUG } from "./niches/catalog.js";
+import { rejectReason, specificChannelOnSamePlatform } from "./routing/channel-filter.js";
 
 export type ProductWithNiches = Product & { niches: Pick<Niche, "id">[] };
 
 /** Canais ativos ligados a pelo menos um dos nichos da oferta. */
-async function channelsForNiches(nicheIds: string[]): Promise<Channel[]> {
+type ChannelWithNiches = Channel & { niches: { slug: string }[] };
+
+async function channelsForNiches(nicheIds: string[]): Promise<ChannelWithNiches[]> {
   if (nicheIds.length === 0) return [];
 
   return prisma.channel.findMany({
     where: { active: true, niches: { some: { id: { in: nicheIds }, active: true } } },
+    include: { niches: { select: { slug: true } } },
     orderBy: { createdAt: "asc" },
   });
 }
@@ -43,7 +47,8 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
   let sent = 0;
 
   for (const channel of channels) {
-    const reason = rejectReason(product, channel, context);
+    const specific = specificChannelOnSamePlatform(channel, channels, CATCH_ALL_SLUG);
+    const reason = specific ? `Vai pelo canal do nicho: ${specific}` : rejectReason(product, channel, context);
     if (reason) {
       console.log(`🚫 [${channel.name}] ${product.title} — ${reason}`);
       continue;

@@ -43,3 +43,26 @@ export function rejectReason(product: FilterableProduct, channel: ChannelRules, 
 
   return null;
 }
+
+const SOCIAL_PLATFORMS: Channel["platform"][] = ["X", "THREADS", "BLUESKY", "INSTAGRAM"];
+
+type ChannelWithNicheSlugs = Pick<Channel, "id" | "name" | "platform"> & { niches: { slug: string }[] };
+
+/**
+ * Nas redes sociais o X/Threads não deixa postar o mesmo conteúdo em várias contas suas: um canal
+ * só do nicho "geral" cede a oferta quando outro canal da mesma rede, de um nicho específico, também
+ * vai recebê-la (ex.: X Achadinhos cede ao X Tech). Devolve o nome desse canal, ou null.
+ * No Telegram/WhatsApp repetir entre canais não tem problema, então não se aplica.
+ */
+export function specificChannelOnSamePlatform(
+  channel: ChannelWithNicheSlugs,
+  candidates: ChannelWithNicheSlugs[],
+  catchAllSlug: string,
+): string | null {
+  if (!SOCIAL_PLATFORMS.includes(channel.platform)) return null;
+  const isCatchAllOnly = (c: ChannelWithNicheSlugs) => c.niches.length > 0 && c.niches.every((n) => n.slug === catchAllSlug);
+  if (!isCatchAllOnly(channel)) return null;
+
+  const specific = candidates.find((c) => c.id !== channel.id && c.platform === channel.platform && !isCatchAllOnly(c));
+  return specific?.name ?? null;
+}

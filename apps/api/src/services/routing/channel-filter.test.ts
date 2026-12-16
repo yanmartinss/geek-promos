@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { rejectReason as rejectWith, type ChannelRules, type FilterableProduct, type FilterContext } from "./channel-filter.js";
+import { rejectReason as rejectWith, specificChannelOnSamePlatform, type ChannelRules, type FilterableProduct, type FilterContext } from "./channel-filter.js";
 
 const rejectReason = (product: FilterableProduct, channel: ChannelRules, context: FilterContext = { isLowestPrice: false }) =>
   rejectWith(product, channel, context);
@@ -59,5 +59,26 @@ describe("rejectReason", () => {
 
   it("accepts a price inside the range", () => {
     expect(rejectReason(product({ promotionalPrice: dec(100) }), channel({ priceMin: dec(20), priceMax: dec(500) }))).toBeNull();
+  });
+});
+
+describe("specificChannelOnSamePlatform", () => {
+  const ch = (id: string, platform: "X" | "TELEGRAM", slugs: string[]) => ({ id, name: id, platform, niches: slugs.map((slug) => ({ slug })) });
+
+  it("a catch-all X channel yields to a niche X channel that also gets the offer", () => {
+    const geral = ch("X Achadinhos", "X", ["geral"]);
+    const tech = ch("X Tech", "X", ["tech"]);
+    expect(specificChannelOnSamePlatform(geral, [geral, tech], "geral")).toBe("X Tech");
+    expect(specificChannelOnSamePlatform(tech, [geral, tech], "geral")).toBeNull();
+  });
+
+  it("keeps the offer when no niche channel on the same network gets it", () => {
+    const geral = ch("X Achadinhos", "X", ["geral"]);
+    expect(specificChannelOnSamePlatform(geral, [geral, ch("Tech Telegram", "TELEGRAM", ["tech"])], "geral")).toBeNull();
+  });
+
+  it("never applies to Telegram, where repeating across channels is fine", () => {
+    const geral = ch("Achadinhos", "TELEGRAM", ["geral"]);
+    expect(specificChannelOnSamePlatform(geral, [geral, ch("Tech", "TELEGRAM", ["tech"])], "geral")).toBeNull();
   });
 });
