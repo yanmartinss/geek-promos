@@ -39,7 +39,7 @@ const NICHES: NicheSeed[] = [
     slug: niche.slug,
     name: niche.name,
     keywords: niche.keywords ?? [],
-    titleFilter: wordsToTitleFilter(niche.words),
+    titleFilter: wordsToTitleFilter(niche.words, niche.exclude),
     active: true,
   })),
 ];

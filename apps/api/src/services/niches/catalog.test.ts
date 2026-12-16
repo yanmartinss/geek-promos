@@ -4,7 +4,7 @@ import { classifyNiches, withTitleNiches } from "./niche-repository.js";
 import { CATCH_ALL_FILTER, CATCH_ALL_SLUG, NICHE_CATALOG, wordsToTitleFilter } from "./catalog.js";
 
 const catalog = [
-  ...NICHE_CATALOG.map((niche) => ({ slug: niche.slug, titleFilter: wordsToTitleFilter(niche.words) })),
+  ...NICHE_CATALOG.map((niche) => ({ slug: niche.slug, titleFilter: wordsToTitleFilter(niche.words, niche.exclude) })),
 ];
 
 describe("wordsToTitleFilter", () => {
@@ -13,6 +13,14 @@ describe("wordsToTitleFilter", () => {
   it("matches word starts, so plurals and variants pass", () => {
     expect(filter(["game"], "Headset Gamer HyperX")).toBe(true);
     expect(filter(["game"], "Megagame")).toBe(false);
+  });
+
+  it("exclude words take the offer out of the niche", () => {
+    const games = catalog.filter((n) => n.slug === "games");
+    expect(classifyNiches("Kit Jogo De Mantimento 5 Peças Potes - Oliplast", games)).toEqual([]);
+    expect(classifyNiches("Jogo de Panelas Tramontina 5 Peças", games)).toEqual([]);
+    expect(classifyNiches("Jogo Mario Kart World - Switch 2", games)).toEqual(["games"]);
+    expect(classifyNiches("Console PlayStation 5 Slim", games)).toEqual(["games"]);
   });
 
   it("'!' only matches the whole word", () => {

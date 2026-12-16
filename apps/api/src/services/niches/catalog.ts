@@ -15,6 +15,8 @@ export interface CatalogNiche {
    * nichos cujas páginas do Promobit não bastam.
    */
   keywords?: string[];
+  /** Palavras (mesmo formato) que tiram a oferta do nicho, mesmo casando com `words`. */
+  exclude?: string[];
   /** Slugs de categoria do Promobit (promobit.com.br/promocoes/<slug>/). */
   promobit: { slug: string; name: string }[];
 }
@@ -59,6 +61,8 @@ export const NICHE_CATALOG: CatalogNiche[] = [
       "game", "playstation", "ps4!", "ps5!", "xbox", "nintendo", "switch!", "console", "dualsense",
       "controle sem fio", "joystick", "steam", "jogo!", "jogos!",
     ],
+    // "Jogo de panelas/cama/mantimentos/tabuleiro" é conjunto, não videogame.
+    exclude: ["jogo de!", "jogos de!"],
     promobit: [{ slug: "games", name: "Games e Consoles" }],
   },
   {
@@ -205,11 +209,13 @@ export const BOOK_MARKERS = "\\b(?:livros?|edicao|vol\\.?\\s*\\d|volume|capa dur
 /** Filtro do "geral": qualquer título que não pareça livro (para fontes sem nicho, ex.: Pechinchou). */
 export const CATCH_ALL_FILTER = `^(?!.*${BOOK_MARKERS}).`;
 
-export function wordsToTitleFilter(words: string[]): string {
-  const parts = words.map((word) => {
-    const wholeWord = word.endsWith("!");
-    const term = escapeRegExp((wholeWord ? word.slice(0, -1) : word).trim().toLowerCase()).replace(/\s+/g, "[\\s-]+");
-    return `\\b${term}${wholeWord ? "\\b" : ""}`;
-  });
-  return `^(?!.*${BOOK_MARKERS}).*(?:${parts.join("|")})`;
+function wordPattern(word: string): string {
+  const wholeWord = word.endsWith("!");
+  const term = escapeRegExp((wholeWord ? word.slice(0, -1) : word).trim().toLowerCase()).replace(/\s+/g, "[\\s-]+");
+  return `\\b${term}${wholeWord ? "\\b" : ""}`;
+}
+
+export function wordsToTitleFilter(words: string[], exclude: string[] = []): string {
+  const excluded = exclude.length > 0 ? `(?!.*(?:${exclude.map(wordPattern).join("|")}))` : "";
+  return `^(?!.*${BOOK_MARKERS})${excluded}.*(?:${words.map(wordPattern).join("|")})`;
 }
