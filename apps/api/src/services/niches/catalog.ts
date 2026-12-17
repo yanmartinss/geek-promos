@@ -61,8 +61,12 @@ export const NICHE_CATALOG: CatalogNiche[] = [
       "game", "playstation", "ps4!", "ps5!", "xbox", "nintendo", "switch!", "console", "dualsense",
       "controle sem fio", "joystick", "steam", "jogo!", "jogos!",
     ],
-    // "Jogo de panelas/cama/mantimentos/tabuleiro" é conjunto, não videogame.
-    exclude: ["jogo de!", "jogos de!"],
+    // "Jogo de panelas/cama/mantimentos/tabuleiro" é conjunto, não videogame; comida/bebida "gamer"
+    // (chiclete Trident Gamers, energético) também não.
+    exclude: [
+      "jogo de!", "jogos de!", "chiclete", "goma de mascar", "trident", "bala!", "balas!", "pirulito", "chocolate",
+      "biscoito", "salgadinho", "energetico", "refrigerante", "bebida",
+    ],
     promobit: [{ slug: "games", name: "Games e Consoles" }],
   },
   {

@@ -23,6 +23,13 @@ describe("wordsToTitleFilter", () => {
     expect(classifyNiches("Console PlayStation 5 Slim", games)).toEqual(["games"]);
   });
 
+  it("games skips food and drinks branded for gamers", () => {
+    const games = catalog.filter((n) => n.slug === "games");
+    expect(classifyNiches("Chiclete Trident X Gamers Acid Berry - Caixa Com 6 Unid De 48,3g", games)).toEqual([]);
+    expect(classifyNiches("Energético Gamer Lata 473ml", games)).toEqual([]);
+    expect(classifyNiches("Headset Gamer HyperX Cloud", games)).toEqual(["games"]);
+  });
+
   it("pet skips food and objects named after animals", () => {
     const pet = catalog.filter((n) => n.slug === "pet");
     expect(classifyNiches("Achocolatado Em Cápsula Nescafé Dolce Gusto Kopenhagen Língua De Gato 10 Cápsulas", pet)).toEqual([]);
