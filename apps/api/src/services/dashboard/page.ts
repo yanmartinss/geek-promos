@@ -159,6 +159,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
           !channel.active ? el("span", { class: "tag", text: "desligado" }) : full ? el("span", { class: "tag", text: "limite" }) : null,
         ]),
         el("div", { class: "meta", text: rules }),
+        channel.queued !== null ? el("div", { class: "meta", text: "🕒 " + channel.queued + " na fila · próximo post às " + channel.nextSlot }) : null,
         el("div", { class: "bar" }, el("span", { class: full ? "full" : "", style: "width:" + pct + "%" })),
         el("div", { class: "card-foot" }, [
           el("span", { text: channel.sentLast24h + (limit ? " / " + limit : "") + " envios" }),

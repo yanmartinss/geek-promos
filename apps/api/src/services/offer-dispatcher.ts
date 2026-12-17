@@ -6,6 +6,7 @@ import { notifierForChannel, type OfferContext } from "./notifiers/index.js";
 import { countSentInLastDay, isOfferAlreadySent, recordSentOffer } from "./offers/offer-repository.js";
 import { CATCH_ALL_SLUG } from "./niches/catalog.js";
 import { nicheTitleFilterReason, rejectReason, specificChannelOnSamePlatform } from "./routing/channel-filter.js";
+import { nextSlot, postDecision, startOfLocalDay } from "./scheduling/post-slots.js";
 
 /** Guarda a falha para o painel — nunca derruba o envio se o próprio registro falhar. */
 async function recordFailure(productId: string, channel: Pick<Channel, "id" | "name">, error: unknown): Promise<void> {
@@ -78,6 +79,17 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
       continue;
     }
 
+    // Canal com agenda: a oferta espera na fila; em cada horário sai a de maior nota (postScheduledOffers).
+    if (channel.postSlots.length > 0) {
+      await prisma.queuedOffer.upsert({
+        where: { channelId_productId: { channelId: channel.id, productId: product.id } },
+        create: { channelId: channel.id, productId: product.id, isLowestPrice: context.isLowestPrice },
+        update: { lastSeenAt: new Date(), isLowestPrice: context.isLowestPrice },
+      });
+      console.log(`🕒 [${channel.name}] Na fila (próximo horário ${nextSlot(channel.postSlots, new Date())}): ${product.title}`);
+      continue;
+    }
+
     if (channel.dailyLimit !== null && (await countSentInLastDay(channel.id)) >= channel.dailyLimit) {
       console.log(`⏸️  [${channel.name}] Limite diário de ${channel.dailyLimit} envios atingido.`);
       continue;
@@ -101,4 +113,67 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
   }
 
   return { channels: channels.length, sent };
+}
+
+/** Oferta parada na fila há mais que isso (sem reaparecer nas fontes) sai sem ser postada: promoção acaba rápido. */
+const QUEUE_MAX_AGE_MS = 8 * 60 * 60 * 1000;
+/** Quantas da fila (das de maior nota) olhar por horário até achar uma que ainda vale. */
+const QUEUE_CANDIDATES = 25;
+
+/**
+ * Chamado a cada minuto: para cada canal com agenda que deve postar agora (horário chegou, ou está
+ * recuperando posts atrasados num pico — ver postDecision), posta a oferta de maior nota da fila.
+ * O teto do dia é o número de horários (o dailyLimit não vale para canal com agenda).
+ */
+export async function postScheduledOffers(now = new Date()): Promise<number> {
+  await prisma.queuedOffer.deleteMany({ where: { lastSeenAt: { lt: new Date(now.getTime() - QUEUE_MAX_AGE_MS) } } });
+
+  const channels = await prisma.channel.findMany({ where: { active: true, postSlots: { isEmpty: false } } });
+  let posted = 0;
+
+  for (const channel of channels) {
+    const [postsToday, lastPost] = await Promise.all([
+      prisma.sentOffer.count({ where: { channelId: channel.id, sentAt: { gte: startOfLocalDay(now) } } }),
+      prisma.sentOffer.findFirst({ where: { channelId: channel.id }, orderBy: { sentAt: "desc" }, select: { sentAt: true } }),
+    ]);
+    const decision = postDecision({ slots: channel.postSlots, now, postsToday, lastPostAt: lastPost?.sentAt ?? null });
+    if (!decision) continue;
+
+    const notifier = notifierForChannel(channel);
+    if (!notifier) continue;
+
+    const queue = await prisma.queuedOffer.findMany({
+      where: { channelId: channel.id },
+      orderBy: [{ product: { score: "desc" } }, { lastSeenAt: "desc" }],
+      take: QUEUE_CANDIDATES,
+      include: { product: true },
+    });
+
+    for (const item of queue) {
+      const { product } = item;
+      const context: OfferContext = { isLowestPrice: item.isLowestPrice };
+      // A oferta pode ter mudado desde que entrou na fila (preço, nota) ou já ter saído por outro caminho.
+      const stale =
+        !hasOwnTag(product.affiliateUrl, config.affiliate) ||
+        rejectReason(product, channel, context) !== null ||
+        (await isOfferAlreadySent(product.id, channel.id, config.offer.dedupDays));
+      await prisma.queuedOffer.delete({ where: { id: item.id } });
+      if (stale) continue;
+
+      try {
+        await notifier.send(product, context);
+        await recordSentOffer(product.id, channel.id, notifier.platform, notifier.target);
+        posted++;
+        const left = await prisma.queuedOffer.count({ where: { channelId: channel.id } });
+        console.log(`✅ [${channel.name}] ${decision === "slot" ? "Postada no horário" : "Post atrasado recuperado"} (nota ${product.score}, ${left} na fila): ${product.title}`);
+      } catch (error) {
+        // Sem post registrado, o próximo minuto tenta a próxima da fila (dentro da tolerância do horário).
+        console.error(`❌ [${channel.name}] Falha ao postar ${product.title}:`, error);
+        await recordFailure(product.id, channel, error);
+      }
+      break;
+    }
+  }
+
+  return posted;
 }

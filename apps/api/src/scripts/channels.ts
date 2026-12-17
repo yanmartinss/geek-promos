@@ -7,6 +7,10 @@
  *   buffer [--key <chave>]            lista os canais da sua conta do Buffer (para achar o id)
  *   niche-on <slug> | niche-off <slug>
  *   channel-on <nome> | channel-off <nome>
+ *   schedule <nome> --peak [--offset N]   posta ao longo do dia nos horários de pico (+N minutos)
+ *   schedule <nome> --slots 08:00,12:30    posta só nesses horários (Brasília)
+ *   schedule <nome> --off                  volta a postar assim que acha a oferta
+ *                                     Com horários, cada horário posta a oferta de maior nota da fila.
  *
  * Opções do add: --name, --bot-token (Telegram: outro bot), --evolution-instance, --buffer-key,
  * --min-discount N, --min-score N (padrão 80 nas redes sociais), --only-lowest, --daily-limit N,
@@ -18,6 +22,7 @@ import type { Platform, Store } from "../../generated/prisma/client.js";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
 import { isSocialPlatform, listBufferChannels } from "../services/notifiers/buffer.js";
+import { parseSlot, peakSlots } from "../services/scheduling/post-slots.js";
 
 const PLATFORMS: Platform[] = ["TELEGRAM", "WHATSAPP", "X", "THREADS", "BLUESKY", "INSTAGRAM"];
 const STORES: Store[] = ["AMAZON", "MERCADO_LIVRE", "SHOPEE", "ALIEXPRESS"];
@@ -61,6 +66,7 @@ async function list(): Promise<void> {
       channel.dailyLimit !== null ? `máx ${channel.dailyLimit}/dia` : "",
       channel.telegramBotToken ? `bot ${mask(channel.telegramBotToken)}` : "",
       channel.bufferApiKey ? `buffer ${mask(channel.bufferApiKey)}` : "",
+      channel.postSlots.length ? `${channel.postSlots.length} horários (${channel.postSlots.join(" ")})` : "",
       channel.nicheTitleFilters ? `filtro de título em: ${Object.keys(channel.nicheTitleFilters as object).join(", ")}` : "",
     ].filter(Boolean);
     console.log(
@@ -178,6 +184,35 @@ async function setActive(model: "niche" | "channel", key: string | undefined, ac
   console.log(`${active ? "🟢 Ativado" : "⚪ Desativado"}: ${key}`);
 }
 
+async function schedule(args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { peak: { type: "boolean" }, offset: { type: "string" }, slots: { type: "string" }, off: { type: "boolean" } },
+  });
+  const name = positionals[0];
+  if (!name) throw new UsageError("Informe o nome do canal: pnpm channels schedule \"X Tech Promos\" --peak --offset 20");
+
+  let slots: string[];
+  if (values.off) slots = [];
+  else if (values.peak) slots = peakSlots(toInt(values.offset, "--offset") ?? 0);
+  else if (values.slots) {
+    slots = values.slots.split(",").map((slot) => slot.trim()).filter(Boolean);
+    const bad = slots.filter((slot) => parseSlot(slot) === null);
+    if (bad.length) throw new UsageError(`Horário(s) inválido(s): ${bad.join(", ")} — use HH:MM`);
+    slots.sort((a, b) => parseSlot(a)! - parseSlot(b)!);
+  } else throw new UsageError("Use --peak [--offset N], --slots HH:MM,HH:MM ou --off");
+
+  const { count } = await prisma.channel.updateMany({ where: { name }, data: { postSlots: slots } });
+  if (count === 0) throw new UsageError(`"${name}" não encontrado — veja \`pnpm channels list\``);
+  if (slots.length === 0) {
+    await prisma.queuedOffer.deleteMany({ where: { channel: { name } } });
+    console.log(`⚡ ${name}: volta a postar assim que acha a oferta.`);
+  } else {
+    console.log(`🕒 ${name}: ${slots.length} horários — ${slots.join(" ")}`);
+  }
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   switch (command) {
@@ -196,8 +231,10 @@ async function main(): Promise<void> {
       return setActive("channel", args[0], true);
     case "channel-off":
       return setActive("channel", args[0], false);
+    case "schedule":
+      return schedule(args);
     default:
-      throw new UsageError(`Comando desconhecido "${command}". Use: list, add, buffer, niche-on, niche-off, channel-on, channel-off`);
+      throw new UsageError(`Comando desconhecido "${command}". Use: list, add, buffer, niche-on, niche-off, channel-on, channel-off, schedule`);
   }
 }
 

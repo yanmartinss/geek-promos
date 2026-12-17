@@ -1,7 +1,9 @@
 import cron from "node-cron";
 import { checkPromotionsJob } from "../jobs/check-promotion.job.js";
+import { postScheduledOffers } from "../services/offer-dispatcher.js";
 
 let isRunning = false;
+let isPosting = false;
 
 /** Para o painel mostrar "rodando agora". */
 export function isJobRunning(): boolean {
@@ -24,6 +26,19 @@ export function startScheduler() {
       console.error("❌ checkPromotionsJob failed:", error);
     } finally {
       isRunning = false;
+    }
+  });
+
+  // Canais com agenda (X): a cada minuto vê se chegou um horário e posta a melhor da fila.
+  cron.schedule("* * * * *", async () => {
+    if (isPosting) return;
+    isPosting = true;
+    try {
+      await postScheduledOffers();
+    } catch (error) {
+      console.error("❌ postScheduledOffers failed:", error);
+    } finally {
+      isPosting = false;
     }
   });
 }

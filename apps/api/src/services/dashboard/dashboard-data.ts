@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { nextSlot } from "../scheduling/post-slots.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CRON_INTERVAL_MIN = 10;
@@ -36,6 +37,9 @@ export interface DashboardData {
     sentLast24h: number;
     failuresLast24h: number;
     lastSentAt: string | null;
+    /** Só canais com agenda: ofertas esperando e o próximo horário ("HH:MM", Brasília). */
+    queued: number | null;
+    nextSlot: string | null;
   }[];
   sends: {
     sentAt: string;
@@ -68,7 +72,7 @@ export async function loadDashboard(options: {
   const pages = Math.max(1, Math.ceil(totalSends / SENDS_PAGE_SIZE));
   const page = Math.min(options.page ?? 1, pages);
 
-  const [lastRun, channels, sentCounts, failureCounts, lastSent, sends, failures] = await Promise.all([
+  const [lastRun, channels, sentCounts, failureCounts, lastSent, sends, failures, queued] = await Promise.all([
     prisma.jobRun.findFirst({ orderBy: { startedAt: "desc" } }),
     prisma.channel.findMany({ orderBy: { createdAt: "asc" }, include: { niches: { select: { slug: true } } } }),
     prisma.sentOffer.groupBy({ by: ["channelId"], where: { sentAt: { gte: since } }, _count: { _all: true } }),
@@ -87,6 +91,7 @@ export async function loadDashboard(options: {
       take: 30,
       include: { product: { select: { title: true } } },
     }),
+    prisma.queuedOffer.groupBy({ by: ["channelId"], _count: { _all: true } }),
   ]);
 
   const countOf = (rows: { channelId: string | null; _count: { _all: number } }[], id: string) =>
@@ -117,6 +122,8 @@ export async function loadDashboard(options: {
       sentLast24h: countOf(sentCounts, channel.id),
       failuresLast24h: countOf(failureCounts, channel.id),
       lastSentAt: lastSent.find((row) => row.channelId === channel.id)?._max.sentAt?.toISOString() ?? null,
+      queued: channel.postSlots.length ? (queued.find((row) => row.channelId === channel.id)?._count._all ?? 0) : null,
+      nextSlot: nextSlot(channel.postSlots, now),
     })),
     sends: sends.map((send) => ({
       sentAt: send.sentAt.toISOString(),

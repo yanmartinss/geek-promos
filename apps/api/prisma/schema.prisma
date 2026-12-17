@@ -95,12 +95,16 @@ model Channel {
   /// Filtro de título por nicho, só neste canal: { "games": "regex" } — ofertas que chegam só por
   /// esse nicho precisam casar o título (ex.: Tech Promos recebe de games só consoles e controles).
   nicheTitleFilters Json?
+  /// Horários de postagem "HH:MM" (Brasília). Vazio = envia assim que acha a oferta; com horários, as
+  /// ofertas aprovadas esperam na fila (QueuedOffer) e em cada horário sai só a de maior nota.
+  postSlots         String[] @default([])
   active            Boolean  @default(true)
   createdAt         DateTime @default(now())
 
-  niches     Niche[]
-  sentOffers SentOffer[]
-  failures   DispatchFailure[]
+  niches       Niche[]
+  sentOffers   SentOffer[]
+  failures     DispatchFailure[]
+  queuedOffers QueuedOffer[]
 
   @@unique([platform, target])
   @@map("channels")
@@ -129,6 +133,7 @@ model Product {
   sentOffers   SentOffer[]
   failures     DispatchFailure[]
   priceHistory PriceHistory[]
+  queuedOffers QueuedOffer[]
 
   @@unique([store, externalId])
   @@map("products")
@@ -150,6 +155,24 @@ model SentOffer {
   @@index([productId, channelId, sentAt])
   @@index([channelId, sentAt])
   @@map("sent_offers")
+}
+
+/// Fila dos canais com horário (Channel.postSlots): a oferta espera aqui e, a cada horário, sai a de maior nota.
+model QueuedOffer {
+  id            String   @id @default(uuid())
+  channelId     String
+  channel       Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Selo "menor preço em 90 dias" calculado quando a oferta foi achada.
+  isLowestPrice Boolean  @default(false)
+  queuedAt      DateTime @default(now())
+  /// Última vez que a oferta apareceu numa rodada; oferta velha demais sai da fila sem ser postada.
+  lastSeenAt    DateTime @default(now())
+
+  @@unique([channelId, productId])
+  @@index([channelId, lastSeenAt])
+  @@map("queued_offers")
 }
 
 /// Histórico de preço: uma linha só quando o preço muda (base do selo "menor preço em 90 dias").
