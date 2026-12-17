@@ -116,7 +116,12 @@ export async function dispatchOffer(product: ProductWithNiches, context: OfferCo
 }
 
 /** Oferta parada na fila há mais que isso (sem reaparecer nas fontes) sai sem ser postada: promoção acaba rápido. */
-const QUEUE_MAX_AGE_MS = 8 * 60 * 60 * 1000;
+const QUEUE_MAX_AGE_MS = 4 * 60 * 60 * 1000;
+/**
+ * Oferta vista há menos que isso conta como "confirmada" (a busca reencontra a cada rodada as que
+ * continuam em promoção): o horário posta a de maior nota entre elas e só cai nas mais antigas sem nenhuma.
+ */
+const QUEUE_FRESH_MS = 90 * 60 * 1000;
 /** Quantas da fila (das de maior nota) olhar por horário até achar uma que ainda vale. */
 const QUEUE_CANDIDATES = 25;
 
@@ -142,12 +147,16 @@ export async function postScheduledOffers(now = new Date()): Promise<number> {
     const notifier = notifierForChannel(channel);
     if (!notifier) continue;
 
-    const queue = await prisma.queuedOffer.findMany({
-      where: { channelId: channel.id },
-      orderBy: [{ product: { score: "desc" } }, { lastSeenAt: "desc" }],
-      take: QUEUE_CANDIDATES,
-      include: { product: true },
-    });
+    const freshSince = new Date(now.getTime() - QUEUE_FRESH_MS);
+    const candidates = (lastSeenAt: { gte: Date } | { lt: Date }) =>
+      prisma.queuedOffer.findMany({
+        where: { channelId: channel.id, lastSeenAt },
+        orderBy: [{ product: { score: "desc" } }, { lastSeenAt: "desc" }],
+        take: QUEUE_CANDIDATES,
+        include: { product: true },
+      });
+    const [fresh, older] = await Promise.all([candidates({ gte: freshSince }), candidates({ lt: freshSince })]);
+    const queue = [...fresh, ...older];
 
     for (const item of queue) {
       const { product } = item;
